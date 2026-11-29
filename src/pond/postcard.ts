@@ -47,6 +47,15 @@ export async function exportPondPostcard(input: PostcardInput): Promise<'shared'
 
   // 5. 右上角直書「半畝塘」印記
   const fontBrand = '"Noto Serif TC", "Songti TC", "PMingLiU", serif';
+  // 網路字型是按需下載的；畫進 canvas 前先確定明體到了，否則會退回系統黑體。
+  try {
+    await Promise.all([
+      document.fonts?.load(`500 44px "Noto Serif TC"`, SITE_TITLE),
+      document.fonts?.load(`400 24px "Noto Serif TC"`, verse),
+    ]);
+  } catch {
+    /* 沒網路就用後備字型 */
+  }
   ctx.save();
   ctx.fillStyle = 'rgba(246, 239, 220, 0.9)';
   ctx.shadowColor = 'rgba(10, 18, 30, 0.6)';
