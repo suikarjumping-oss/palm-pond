@@ -1,9 +1,10 @@
 /* 池子畫面。WATER_BOUNDS 以 .pp-scene 這個盒子為準。 */
 .pp-shell {
-  position: fixed;
+  position: absolute; /* 以 body 為準，body 在主畫面模式下是 100lvh 滿版高 */
   inset: 0;
   width: 100%;
   max-width: 640px;
+  height: 100%;
   margin: 0 auto;
   overflow: hidden;
   background: #1f8576; /* 底圖兩側沒蓋到時，接近湖水的顏色 */
@@ -82,6 +83,9 @@
   z-index: 4;
   margin: 0;
   font-weight: 500;
+  /* 和按鈕同為直書；不然 iOS WebKit 會把外框寬度算成幾乎 0，字被擠出畫面右緣。 */
+  writing-mode: vertical-rl;
+  line-height: 1;
 }
 .pp-title-button {
   appearance: none;

@@ -6,6 +6,11 @@
 html, body, #root { margin: 0; height: 100%; overflow: hidden; }
 /* iOS 加到主畫面後，100dvh 會少算狀態列那一截；改用 fixed 貼滿整個螢幕。 */
 html, body { position: fixed; inset: 0; width: 100%; }
+/* iOS 26 加到主畫面後，fixed 的 inset:0、100%、100dvh 都會少算一個狀態列高度，
+   底部留一條空白；只有 100lvh 是滿版高度。只在主畫面模式套用，Safari 分頁裡不受影響。 */
+@media (display-mode: standalone) {
+  html, body { bottom: auto; height: 100lvh; }
+}
 body { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body {
   background: #0f2a2a;
