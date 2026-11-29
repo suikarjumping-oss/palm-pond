@@ -1,0 +1,137 @@
+/** 點右上角「半畝塘」展開的池塘小抄：魚兒名冊、改名、水聲、明信片、換機備份。 */
+import { useState } from 'react';
+import type { FormEvent } from 'react';
+import type { PondRoster, RosterFish } from './roster';
+
+interface Props {
+  /** 例如「秋・晴」。 */
+  meta: string;
+  roster: PondRoster;
+  soundOn: boolean;
+  onToggleSound: () => void;
+  postcardBusy: boolean;
+  onPostcard: () => void;
+  onRename: (id: string, name: string) => void;
+  exportCode: () => string;
+  /** 匯入成功回傳 true。 */
+  importCode: (code: string) => boolean;
+}
+
+export default function PondStatus({
+  meta, roster, soundOn, onToggleSound, postcardBusy, onPostcard, onRename, exportCode, importCode,
+}: Props) {
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draftName, setDraftName] = useState('');
+  const [backupInput, setBackupInput] = useState('');
+  const [backupMsg, setBackupMsg] = useState<string | null>(null);
+
+  const startRename = (fish: RosterFish) => {
+    setEditingId(fish.id);
+    setDraftName(fish.name);
+  };
+
+  const submitRename = (event: FormEvent) => {
+    event.preventDefault();
+    if (editingId) onRename(editingId, draftName);
+    setEditingId(null);
+  };
+
+  const handleCopyBackup = async () => {
+    const code = exportCode();
+    try {
+      await navigator.clipboard.writeText(code);
+      setBackupMsg('已複製池塘紀錄，換手機貼上即可還原');
+    } catch {
+      setBackupInput(code);
+      setBackupMsg('請全選複製下方紀錄文字保存');
+    }
+  };
+
+  const handleImportBackup = () => {
+    if (importCode(backupInput)) {
+      setBackupInput('');
+      setBackupMsg('已還原池塘紀錄');
+    } else {
+      setBackupMsg('紀錄格式不正確，請確認是否完整複製');
+    }
+  };
+
+  const renderFishRow = (fish: RosterFish) => (
+    <li key={fish.id} className="pp-fish-item">
+      {editingId === fish.id ? (
+        <form className="pp-rename-form" onSubmit={submitRename}>
+          <input
+            type="text"
+            className="pp-rename-input"
+            value={draftName}
+            maxLength={12}
+            autoFocus
+            aria-label="新名字"
+            onChange={(e) => setDraftName(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Escape') setEditingId(null); }}
+          />
+          <button type="submit" className="pp-mini-btn">存</button>
+          <button type="button" className="pp-mini-btn" onClick={() => setEditingId(null)}>取消</button>
+        </form>
+      ) : (
+        <div className="pp-fish-head">
+          <button type="button" className="pp-fish-name" onClick={() => startRename(fish)} title="點一下改名">
+            {fish.name}
+          </button>
+          <span className="pp-fish-tag">{fish.variety}</span>
+          {fish.bornOn && <span className="pp-fish-stage">{fish.stage.label}</span>}
+        </div>
+      )}
+      <p className="pp-fish-note">{fish.personality}</p>
+    </li>
+  );
+
+  return (
+    <aside id="pp-pond-status" className="pp-status" aria-label="池塘近況">
+      <div className="pp-status-top">
+        <p className="pp-status-meta">{meta}</p>
+        <div className="pp-status-actions">
+          <button type="button" className="pp-action-pill" aria-pressed={soundOn} onClick={onToggleSound}>
+            {soundOn ? '水聲開' : '水聲關'}
+          </button>
+          <button type="button" className="pp-action-pill" disabled={postcardBusy} onClick={onPostcard}>
+            {postcardBusy ? '存圖中' : '拍明信片'}
+          </button>
+        </div>
+      </div>
+      {roster.reunionDays > 0 && (
+        <p className="pp-status-reunion">好久沒來，大家都在池裡等你。</p>
+      )}
+      <div className="pp-status-section">
+        <p className="pp-status-label">在家（{roster.home.length} 隻，點名字可改名）</p>
+        <ul className="pp-fish-list">{roster.home.map(renderFishRow)}</ul>
+      </div>
+      <div className="pp-status-section">
+        <p className="pp-status-label">出門中</p>
+        {roster.away.length > 0 ? (
+          <ul className="pp-fish-list">{roster.away.map(renderFishRow)}</ul>
+        ) : (
+          <p className="pp-fish-note">今天大家都在</p>
+        )}
+      </div>
+      <p className="pp-status-foot">
+        已來餵過 {roster.stats.totalFedDays} 天・近 7 天 {roster.stats.recentFedDays} 天
+      </p>
+      <details className="pp-backup">
+        <summary>換機備份與還原</summary>
+        <div className="pp-backup-body">
+          <button type="button" className="pp-action-pill" onClick={handleCopyBackup}>複製池塘紀錄</button>
+          <textarea
+            className="pp-backup-input"
+            rows={2}
+            placeholder="貼上先前備份的紀錄文字"
+            value={backupInput}
+            onChange={(e) => setBackupInput(e.target.value)}
+          />
+          <button type="button" className="pp-action-pill" onClick={handleImportBackup}>匯入還原</button>
+          {backupMsg && <p className="pp-backup-msg">{backupMsg}</p>}
+        </div>
+      </details>
+    </aside>
+  );
+}

@@ -1,13 +1,13 @@
 /** 池子主畫面。玩法在 engine.ts，存檔在 store.ts，天氣在 weather.ts，天色季節在 sky.ts。 */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { FormEvent, PointerEvent as ReactPointerEvent, WheelEvent as ReactWheelEvent } from 'react';
+import type { PointerEvent as ReactPointerEvent, WheelEvent as ReactWheelEvent } from 'react';
 import {
   createAmbientMotes, stepAmbientMotes, TRAIL_LIFETIME_MS,
   type AmbientMote, type WaterTrail,
 } from './ambient';
 import {
   KOI_PROFILES, LANTERN_COLORS, LANTERN_COUNT, NEWBORN_NOTICE_MS, NIGHT_MAX_ALPHA, NIGHT_RGB,
-  POINTER_FAST, REFLECTION_X_MAX, REFLECTION_X_MIN, REFLECTION_Y_MAX, REFLECTION_Y_MIN, REUNION_AWAY_DAYS,
+  POINTER_FAST, REFLECTION_X_MAX, REFLECTION_X_MIN, REFLECTION_Y_MAX, REFLECTION_Y_MIN,
   SITE_TITLE, SKY_REFRESH_MS, TOSS_COOLDOWN_MS, WATER_BOUNDS, ZOOM_ANIM_MS, ZOOM_BUTTON,
   ZOOM_WHEEL_STEP, type KoiProfile,
 } from './constants';
@@ -17,15 +17,14 @@ import {
   addFish, initLake, scatter, setPointer, step, welcomeToCenter,
   type Fish, type LakeState,
 } from './engine';
-import {
-  awayToday, growthStage, patternLabel, personalityNote, profilesFromRows,
-  type GrowthStageInfo,
-} from './fish';
-import { pickDailyGreeting, pickPondVerse, pickReunionGreeting } from './poems';
+import { pickPondVerse } from './poems';
+import PondStatus from './PondStatus';
 import { exportPondPostcard } from './postcard';
+import { readRoster, visibleProfiles, type PondRoster } from './roster';
 import { darkness, rainRipplesDue, seasonOf, type Season } from './sky';
 import { createPondAudio, type PondAudio } from './sound';
-import { createPondStore, type PondStats, type PondStore } from './store';
+import { createPondStore, type PondStore } from './store';
+import { visitOpening, type GreetingBanner } from './visit';
 import { weatherAt, weatherLabel, type PondEnv } from './weather';
 import {
   centerOn, clampView, IDENTITY, panView, pinchView, viewTransform, zoomAt,
@@ -82,7 +81,6 @@ const DRAG_THRESHOLD_PX = 8;
 const defaultNow = () => new Date();
 
 interface NameTag { id: string; name: string; x: number; y: number; key: number }
-interface GreetingBanner { text: string; sub?: string; reunion: boolean }
 interface PointerSample { clientX: number; clientY: number; at: number }
 interface TapCandidate {
   pointerId: number;
@@ -102,46 +100,6 @@ interface PanGesture {
   startY: number;
   active: boolean;
 }
-interface RosterFish {
-  id: string;
-  name: string;
-  variety: string;
-  stage: GrowthStageInfo;
-  personality: string;
-  bornOn: string | null;
-}
-interface PondRoster {
-  home: RosterFish[];
-  away: RosterFish[];
-  stats: PondStats;
-  reunionDays: number;
-}
-
-function readRoster(store: PondStore, dayKey: string, reunionDays: number): PondRoster {
-  const rows = store.open();
-  const profiles = profilesFromRows(rows);
-  const profileById = new Map(profiles.map((p) => [p.id, p]));
-  const bornToday = new Set(rows.filter((row) => row.bornOn === dayKey).map((row) => row.id));
-  const awayIds = new Set(awayToday(rows.map((row) => row.id), dayKey, bornToday));
-  const toItem = (row: typeof rows[number]): RosterFish => {
-    const profile = profileById.get(row.id)!;
-    return {
-      id: row.id,
-      name: row.name,
-      variety: patternLabel(row.pattern),
-      stage: growthStage(row),
-      personality: personalityNote(profile),
-      bornOn: row.bornOn,
-    };
-  };
-  return {
-    home: rows.filter((row) => !awayIds.has(row.id)).map(toItem),
-    away: rows.filter((row) => awayIds.has(row.id)).map(toItem),
-    stats: store.stats(dayKey),
-    reunionDays,
-  };
-}
-
 function reducedMotion(): boolean {
   try {
     return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
@@ -222,32 +180,10 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
 
   const [initialVisit] = useState(() => {
     const startDate = now();
-    const key = localDateKey(startDate);
-    const gap = pondStore.recordVisit(key);
-    const seed = startDate.getFullYear() * 1000 + startDate.getMonth() * 40 + startDate.getDate();
-    if (gap >= REUNION_AWAY_DAYS) {
-      return {
-        gap,
-        banner: {
-          text: pickReunionGreeting(seed),
-          sub: '歡迎回來',
-          reunion: true,
-        } as GreetingBanner,
-      };
-    }
-    if (gap >= 1) {
-      return {
-        gap: 0,
-        banner: {
-          text: pickDailyGreeting({ hour: startDate.getHours(), env: weatherAt(startDate), seed }),
-          reunion: false,
-        } as GreetingBanner,
-      };
-    }
-    return { gap: 0, banner: null as GreetingBanner | null };
+    return visitOpening(pondStore.recordVisit(localDateKey(startDate)), startDate);
   });
 
-  const reunionDaysRef = useRef(initialVisit.gap);
+  const reunionDaysRef = useRef(initialVisit.reunionDays);
   const milestoneRef = useRef({ newborn: false, newAdult: false });
   const envRef = useRef<PondEnv>({ windiness: 0, rain: 0 });
   const darknessRef = useRef(0);
@@ -259,10 +195,6 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
   const [statusOpen, setStatusOpen] = useState(false);
   const [roster, setRoster] = useState<PondRoster | null>(null);
   const [soundOn, setSoundOn] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [draftName, setDraftName] = useState('');
-  const [backupInput, setBackupInput] = useState('');
-  const [backupMsg, setBackupMsg] = useState<string | null>(null);
   const [postcardBusy, setPostcardBusy] = useState(false);
   const shellRef = useRef<HTMLElement | null>(null);
   const zoomLayerRef = useRef<HTMLDivElement | null>(null);
@@ -319,11 +251,7 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
   useEffect(() => {
     const store = storeRef.current;
     if (!store) return;
-    const rows = store.open();
-    const all = profilesFromRows(rows);
-    const bornToday = new Set(rows.filter((row) => row.bornOn === dateKey).map((row) => row.id));
-    const away = new Set(awayToday(all.map((profile) => profile.id), dateKey, bornToday));
-    const visible = all.filter((profile) => !away.has(profile.id));
+    const visible = visibleProfiles(store.open(), dateKey);
     profilesRef.current = visible;
     const lake = initLake(visible, Math.random);
     if (reunionDaysRef.current > 0) {
@@ -478,11 +406,7 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
   const reloadPondFromStore = (dayKey: string) => {
     const store = storeRef.current;
     if (!store) return;
-    const rows = store.open();
-    const all = profilesFromRows(rows);
-    const bornToday = new Set(rows.filter((row) => row.bornOn === dayKey).map((row) => row.id));
-    const away = new Set(awayToday(all.map((profile) => profile.id), dayKey, bornToday));
-    const visible = all.filter((profile) => !away.has(profile.id));
+    const visible = visibleProfiles(store.open(), dayKey);
     profilesRef.current = visible;
     stateRef.current = initLake(visible, Math.random);
     setRoster(readRoster(store, dayKey, reunionDaysRef.current));
@@ -500,11 +424,7 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
       setNotice(`${grownNames.join('、')}長成大魚了`);
     }
     if (!newId) return;
-    const rows = store.open();
-    const all = profilesFromRows(rows);
-    const bornToday = new Set(rows.filter((row) => row.bornOn === today).map((row) => row.id));
-    const away = new Set(awayToday(all.map((profile) => profile.id), today, bornToday));
-    const visible = all.filter((profile) => !away.has(profile.id));
+    const visible = visibleProfiles(store.open(), today);
     const baby = visible.find((profile) => profile.id === newId);
     profilesRef.current = visible;
     if (baby && stateRef.current) stateRef.current = addFish(stateRef.current, baby, Math.random);
@@ -517,8 +437,6 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
   const toggleStatus = () => {
     if (statusOpen) {
       setStatusOpen(false);
-      setEditingId(null);
-      setBackupMsg(null);
       return;
     }
     const store = storeRef.current;
@@ -533,48 +451,22 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
     if (next) audioRef.current?.playPlop();
   };
 
-  const startRename = (fish: RosterFish) => {
-    setEditingId(fish.id);
-    setDraftName(fish.name);
+  const renameFish = (id: string, name: string) => {
+    const store = storeRef.current;
+    if (!store || !store.renameFish(id, name)) return;
+    const cleaned = name.trim().slice(0, 12);
+    profilesRef.current = profilesRef.current.map((p) => (p.id === id ? { ...p, name: cleaned } : p));
+    setRoster(readRoster(store, localDateKey(now()), reunionDaysRef.current));
   };
 
-  const submitRename = (event: FormEvent) => {
-    event.preventDefault();
-    const store = storeRef.current;
-    if (!store || !editingId) return;
-    const today = localDateKey(now());
-    if (store.renameFish(editingId, draftName)) {
-      const cleaned = draftName.trim().slice(0, 12);
-      profilesRef.current = profilesRef.current.map((p) => (p.id === editingId ? { ...p, name: cleaned } : p));
-      setRoster(readRoster(store, today, reunionDaysRef.current));
-    }
-    setEditingId(null);
-  };
+  const exportBackup = () => storeRef.current?.exportCode() ?? '';
 
-  const handleCopyBackup = async () => {
+  const importBackup = (code: string): boolean => {
     const store = storeRef.current;
-    if (!store) return;
-    const code = store.exportCode();
-    try {
-      await navigator.clipboard.writeText(code);
-      setBackupMsg('已複製池塘紀錄，換手機貼上即可還原');
-    } catch {
-      setBackupInput(code);
-      setBackupMsg('請全選複製下方紀錄文字保存');
-    }
-  };
-
-  const handleImportBackup = () => {
-    const store = storeRef.current;
-    if (!store) return;
-    if (store.importCode(backupInput)) {
-      fedDayRef.current = null;
-      reloadPondFromStore(localDateKey(now()));
-      setBackupInput('');
-      setBackupMsg('已還原池塘紀錄');
-    } else {
-      setBackupMsg('紀錄格式不正確，請確認是否完整複製');
-    }
+    if (!store || !store.importCode(code)) return false;
+    fedDayRef.current = null;
+    reloadPondFromStore(localDateKey(now()));
+    return true;
   };
 
   const handlePostcard = async () => {
@@ -639,7 +531,6 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
   const onPointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     if (statusOpen) {
       setStatusOpen(false);
-      setEditingId(null);
       return;
     }
     if (gestureRef.current) return;
@@ -805,36 +696,6 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
     width: `${WATER_BOUNDS.width}%`, height: `${WATER_BOUNDS.height}%`,
   };
 
-  const renderFishRow = (fish: RosterFish) => (
-    <li key={fish.id} className="pp-fish-item">
-      {editingId === fish.id ? (
-        <form className="pp-rename-form" onSubmit={submitRename}>
-          <input
-            type="text"
-            className="pp-rename-input"
-            value={draftName}
-            maxLength={12}
-            autoFocus
-            aria-label="新名字"
-            onChange={(e) => setDraftName(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Escape') setEditingId(null); }}
-          />
-          <button type="submit" className="pp-mini-btn">存</button>
-          <button type="button" className="pp-mini-btn" onClick={() => setEditingId(null)}>取消</button>
-        </form>
-      ) : (
-        <div className="pp-fish-head">
-          <button type="button" className="pp-fish-name" onClick={() => startRename(fish)} title="點一下改名">
-            {fish.name}
-          </button>
-          <span className="pp-fish-tag">{fish.variety}</span>
-          {fish.bornOn && <span className="pp-fish-stage">{fish.stage.label}</span>}
-        </div>
-      )}
-      <p className="pp-fish-note">{fish.personality}</p>
-    </li>
-  );
-
   return (
     <main ref={shellRef} className={`pp-shell${zoomed ? ' is-zoomed' : ''}`}
       onPointerDownCapture={onShellPointerDown} onPointerMoveCapture={onShellPointerMove}
@@ -870,52 +731,17 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
         </button>
       </h1>
       {statusOpen && roster && (
-        <aside id="pp-pond-status" className="pp-status" aria-label="池塘近況">
-          <div className="pp-status-top">
-            <p className="pp-status-meta">{SEASON_LABELS[season]}・{weatherLabel(env)}</p>
-            <div className="pp-status-actions">
-              <button type="button" className="pp-action-pill" aria-pressed={soundOn} onClick={toggleSound}>
-                {soundOn ? '水聲開' : '水聲關'}
-              </button>
-              <button type="button" className="pp-action-pill" disabled={postcardBusy} onClick={handlePostcard}>
-                {postcardBusy ? '存圖中' : '拍明信片'}
-              </button>
-            </div>
-          </div>
-          {roster.reunionDays > 0 && (
-            <p className="pp-status-reunion">好久沒來，大家都在池裡等你。</p>
-          )}
-          <div className="pp-status-section">
-            <p className="pp-status-label">在家（{roster.home.length} 隻，點名字可改名）</p>
-            <ul className="pp-fish-list">{roster.home.map(renderFishRow)}</ul>
-          </div>
-          <div className="pp-status-section">
-            <p className="pp-status-label">出門中</p>
-            {roster.away.length > 0 ? (
-              <ul className="pp-fish-list">{roster.away.map(renderFishRow)}</ul>
-            ) : (
-              <p className="pp-fish-note">今天大家都在</p>
-            )}
-          </div>
-          <p className="pp-status-foot">
-            已來餵過 {roster.stats.totalFedDays} 天・近 7 天 {roster.stats.recentFedDays} 天
-          </p>
-          <details className="pp-backup">
-            <summary>換機備份與還原</summary>
-            <div className="pp-backup-body">
-              <button type="button" className="pp-action-pill" onClick={handleCopyBackup}>複製池塘紀錄</button>
-              <textarea
-                className="pp-backup-input"
-                rows={2}
-                placeholder="貼上先前備份的紀錄文字"
-                value={backupInput}
-                onChange={(e) => setBackupInput(e.target.value)}
-              />
-              <button type="button" className="pp-action-pill" onClick={handleImportBackup}>匯入還原</button>
-              {backupMsg && <p className="pp-backup-msg">{backupMsg}</p>}
-            </div>
-          </details>
-        </aside>
+        <PondStatus
+          meta={`${SEASON_LABELS[season]}・${weatherLabel(env)}`}
+          roster={roster}
+          soundOn={soundOn}
+          onToggleSound={toggleSound}
+          postcardBusy={postcardBusy}
+          onPostcard={handlePostcard}
+          onRename={renameFish}
+          exportCode={exportBackup}
+          importCode={importBackup}
+        />
       )}
       {greeting && !notice && (
         <div className={`pp-greeting${greeting.reunion ? ' is-reunion' : ''}`} role="status">
