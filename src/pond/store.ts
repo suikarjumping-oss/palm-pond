@@ -3,7 +3,7 @@
  * 存不了（無痕、被擋）時退回記憶體，這次照常玩，下次重來。
  */
 import {
-  FRY_NAMES, GROW_DAYS, KOI_PROFILES, MAX_FISH, REUNION_AWAY_DAYS,
+  FRY_NAMES, GROW_DAYS, KOI_PROFILES, MAX_FISH,
   SPAWN_CHANCE, SPAWN_MIN_FEED_DAYS, SPAWN_WINDOW_DAYS,
 } from './constants';
 import { dayNumber } from './dates';
@@ -176,8 +176,6 @@ export interface PondStore {
   renameFish(id: string, name: string): boolean;
   /** 檢查距離上次開啟隔了幾天，並更新本次來訪日（回傳 gapDays：0 表示首次或同日再訪）。 */
   recordVisit(today: string): number;
-  /** 檢查距離上次開啟是否隔了 REUNION_AWAY_DAYS 天以上，並更新本次來訪日。 */
-  checkReunion(today: string): number;
   /** 找出剛滿 GROW_DAYS 且尚未通知過的小魚名字並記錄，避免重複跳通知。 */
   consumeNewlyGrown(): string[];
   /** 匯出純文字換機備份碼（不需帳號、不連網）。 */
@@ -250,10 +248,6 @@ export function createPondStore(storage: KeyValue = browserStorage()): PondStore
         save({ ...data, lastVisitDay: today });
       }
       return gap;
-    },
-    checkReunion(today) {
-      const gap = this.recordVisit(today);
-      return gap >= REUNION_AWAY_DAYS ? gap : 0;
     },
     consumeNewlyGrown() {
       const data = load();

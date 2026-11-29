@@ -91,9 +91,9 @@ describe('pond store', () => {
 
   it('detects reunion after being away and notifies once when fry becomes adult', () => {
     const store = createPondStore(memory());
-    expect(store.checkReunion('2026-11-01')).toBe(0);
-    expect(store.checkReunion('2026-11-05')).toBe(4);
-    expect(store.checkReunion('2026-11-05')).toBe(0);
+    expect(store.recordVisit('2026-11-01')).toBe(0);
+    expect(store.recordVisit('2026-11-05')).toBe(4);
+    expect(store.recordVisit('2026-11-05')).toBe(0);
 
     for (let d = 1; d <= GROW_DAYS + 2; d++) {
       store.feed(`2026-11-${String(d).padStart(2, '0')}`, always);
