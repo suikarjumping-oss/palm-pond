@@ -31,3 +31,12 @@ export function weatherAt(now: Date): PondEnv {
   const lerp = ([min, max]: [number, number]) => min + rng() * (max - min);
   return { windiness: lerp(row.wind), rain: lerp(row.rain) };
 }
+
+/** 將風雨數值轉成簡短中文描述，供池塘小抄顯示。 */
+export function weatherLabel(env: PondEnv): string {
+  if (env.windiness >= 0.8 && env.rain > 0) return '風雨';
+  if (env.rain >= 0.7) return '大雨';
+  if (env.rain > 0) return '細雨';
+  if (env.windiness > 0) return '微風';
+  return '無風無雨';
+}

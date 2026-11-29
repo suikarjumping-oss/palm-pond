@@ -3,13 +3,19 @@
  * 存不了（無痕、被擋）時退回記憶體，這次照常玩，下次重來。
  */
 import {
-  FRY_NAMES, GROW_DAYS, KOI_PROFILES, MAX_FISH, SPAWN_CHANCE, SPAWN_MIN_FEED_DAYS, SPAWN_WINDOW_DAYS,
+  FRY_NAMES, GROW_DAYS, KOI_PROFILES, MAX_FISH, REUNION_AWAY_DAYS,
+  SPAWN_CHANCE, SPAWN_MIN_FEED_DAYS, SPAWN_WINDOW_DAYS,
 } from './constants';
 import { dayNumber } from './dates';
 import type { FishRow, KoiPattern } from './fish';
 
 export const STORAGE_KEY = 'palm-pond-v1';
-const PATTERNS: readonly KoiPattern[] = ['kohaku', 'sanke', 'showa', 'tancho', 'solid', 'asagi'];
+const BACKUP_PREFIX = 'POND1:';
+const MAX_NAME_LEN = 12;
+const PATTERNS: readonly KoiPattern[] = [
+  'kohaku', 'sanke', 'showa', 'tancho', 'solid', 'asagi',
+  'utsuri', 'shusui', 'bekko', 'kujaku',
+];
 /** 餵食日只留最近這麼多天（長大最多算 GROW_DAYS 天，生小魚看 7 天）。 */
 const KEEP_FEED_DAYS = 400;
 
@@ -26,6 +32,14 @@ export interface PondSave {
   v: 1;
   fish: StoredFish[];
   fedDays: string[];
+  lastVisitDay?: string;
+  grownNotified?: string[];
+}
+
+export interface PondStats {
+  totalFedDays: number;
+  recentFedDays: number;
+  fedToday: boolean;
 }
 
 export interface KeyValue {
@@ -86,7 +100,12 @@ export function parseSave(text: string | null): PondSave | null {
     const fish = record.fish.map(parseFish).filter((row): row is StoredFish => row !== null);
     if (fish.length === 0) return null;
     const fedDays = [...new Set(record.fedDays.filter(isDateKey))].sort();
-    return { v: 1, fish: fish.slice(0, MAX_FISH), fedDays };
+    const save: PondSave = { v: 1, fish: fish.slice(0, MAX_FISH), fedDays };
+    if (isDateKey(record.lastVisitDay)) save.lastVisitDay = record.lastVisitDay;
+    if (Array.isArray(record.grownNotified)) {
+      save.grownNotified = [...new Set(record.grownNotified.filter((id): id is string => typeof id === 'string'))];
+    }
+    return save;
   } catch {
     return null;
   }
@@ -109,6 +128,20 @@ function nextFryName(save: PondSave): string {
     const name = `${FRY_NAMES[0]}${n}`;
     if (!used.has(name)) return name;
   }
+}
+
+function encodeUtf8Base64(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+function decodeUtf8Base64(encoded: string): string {
+  const binary = atob(encoded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
 }
 
 /** 照規則決定今天要不要生小魚；要的話回新魚，不改 save。 */
@@ -137,6 +170,20 @@ export interface PondStore {
   open(): FishRow[];
   /** 記今天餵過；一天只算一次。回新生小魚的 id，沒生回 null。 */
   feed(today: string, rng: () => number): string | null;
+  /** 讀取累計與近 7 天餵食統計，供池塘小抄顯示。 */
+  stats(today: string): PondStats;
+  /** 幫指定魚改名；空字串會忽略並回傳 false。 */
+  renameFish(id: string, name: string): boolean;
+  /** 檢查距離上次開啟隔了幾天，並更新本次來訪日（回傳 gapDays：0 表示首次或同日再訪）。 */
+  recordVisit(today: string): number;
+  /** 檢查距離上次開啟是否隔了 REUNION_AWAY_DAYS 天以上，並更新本次來訪日。 */
+  checkReunion(today: string): number;
+  /** 找出剛滿 GROW_DAYS 且尚未通知過的小魚名字並記錄，避免重複跳通知。 */
+  consumeNewlyGrown(): string[];
+  /** 匯出純文字換機備份碼（不需帳號、不連網）。 */
+  exportCode(): string;
+  /** 匯入換機備份碼，格式正確才覆蓋存檔。 */
+  importCode(code: string): boolean;
 }
 
 export function createPondStore(storage: KeyValue = browserStorage()): PondStore {
@@ -162,6 +209,80 @@ export function createPondStore(storage: KeyValue = browserStorage()): PondStore
       const fry = maybeSpawn(withDay, today, rng);
       save(fry ? { ...withDay, fish: [...withDay.fish, fry] } : withDay);
       return fry?.id ?? null;
+    },
+    stats(today) {
+      const data = load();
+      const todayNum = dayNumber(today);
+      const recentFedDays = todayNum === null
+        ? 0
+        : data.fedDays.filter((key) => {
+          const n = dayNumber(key);
+          return n !== null && n > todayNum - SPAWN_WINDOW_DAYS && n <= todayNum;
+        }).length;
+      return {
+        totalFedDays: data.fedDays.length,
+        recentFedDays,
+        fedToday: data.fedDays.includes(today),
+      };
+    },
+    renameFish(id, name) {
+      const cleaned = name.trim().slice(0, MAX_NAME_LEN);
+      if (!cleaned) return false;
+      const data = load();
+      let changed = false;
+      const fish = data.fish.map((item) => {
+        if (item.id !== id) return item;
+        changed = true;
+        return { ...item, name: cleaned };
+      });
+      if (!changed) return false;
+      save({ ...data, fish });
+      return true;
+    },
+    recordVisit(today) {
+      const todayNum = dayNumber(today);
+      if (todayNum === null) return 0;
+      const data = load();
+      const prevKey = data.lastVisitDay ?? data.fedDays[data.fedDays.length - 1];
+      const prevNum = prevKey ? dayNumber(prevKey) : null;
+      const gap = prevNum !== null && todayNum > prevNum ? todayNum - prevNum : 0;
+      if (data.lastVisitDay !== today) {
+        save({ ...data, lastVisitDay: today });
+      }
+      return gap;
+    },
+    checkReunion(today) {
+      const gap = this.recordVisit(today);
+      return gap >= REUNION_AWAY_DAYS ? gap : 0;
+    },
+    consumeNewlyGrown() {
+      const data = load();
+      const rows = toRows(data);
+      const notified = new Set(data.grownNotified ?? []);
+      const newlyGrown = rows.filter((row) => row.bornOn !== null && row.grownDays >= GROW_DAYS && !notified.has(row.id));
+      if (newlyGrown.length === 0) return [];
+      for (const row of newlyGrown) notified.add(row.id);
+      save({ ...data, grownNotified: [...notified] });
+      return newlyGrown.map((row) => row.name);
+    },
+    exportCode() {
+      const data = load();
+      return `${BACKUP_PREFIX}${encodeUtf8Base64(JSON.stringify(data))}`;
+    },
+    importCode(code) {
+      const trimmed = code.trim();
+      if (!trimmed) return false;
+      try {
+        const raw = trimmed.startsWith(BACKUP_PREFIX)
+          ? decodeUtf8Base64(trimmed.slice(BACKUP_PREFIX.length))
+          : trimmed;
+        const parsed = parseSave(raw);
+        if (!parsed) return false;
+        save(parsed);
+        return true;
+      } catch {
+        return false;
+      }
     },
   };
 }

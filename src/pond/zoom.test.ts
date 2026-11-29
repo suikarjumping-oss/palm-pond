@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ZOOM_MAX } from './constants';
-import { centerOn, clampView, IDENTITY, pinchView, zoomAt } from './zoom';
+import { centerOn, clampView, IDENTITY, panView, pinchView, zoomAt } from './zoom';
 
 describe('zoom', () => {
   it('never zooms out past the full view or leaves a gap', () => {
@@ -26,5 +26,11 @@ describe('zoom', () => {
     const view = pinchView(pinch, 100, 40, 100, 100, 200);
     expect(view.s).toBe(2);
     expect(view.tx + 50 * view.s).toBeCloseTo(40);
+  });
+
+  it('pans within bounds while zoomed', () => {
+    const start = { s: 2, tx: -50, ty: -100 };
+    expect(panView(start, 20, -30, 100, 200)).toEqual({ s: 2, tx: -30, ty: -130 });
+    expect(panView(start, 200, 200, 100, 200)).toEqual({ s: 2, tx: 0, ty: 0 });
   });
 });

@@ -4,17 +4,29 @@
  * 湖面座標一律正規化成 0..1（x 往右、y 往下），長度單位是「湖寬」，時間單位 ms（速度、轉向是每秒）。
  */
 
+export type KoiPattern =
+  | 'kohaku'
+  | 'sanke'
+  | 'showa'
+  | 'tancho'
+  | 'solid'
+  | 'asagi'
+  | 'utsuri'
+  | 'shusui'
+  | 'bekko'
+  | 'kujaku';
+
 export interface KoiProfile {
   /** 'koi-1' ... 不顯示。 */
   id: string;
-  /** 暫名。 */
+  /** 名字。 */
   name: string;
   /** 底色 CSS color。 */
   body: string;
   /** 花斑顏色，0–2 個。 */
   patches: string[];
   /** 錦鯉品種花紋。 */
-  pattern: 'kohaku' | 'sanke' | 'showa' | 'tancho' | 'solid' | 'asagi';
+  pattern: KoiPattern;
   /** 身長，相對湖寬，0.10–0.175。 */
   size: number;
   /** 巡游速度，湖寬/秒，0.03–0.08。 */
@@ -28,8 +40,11 @@ export interface KoiProfile {
 }
 
 export const FRY_START = 0.4;
-export const GROW_DAYS = 30;
+/** 累計來餵幾天，小魚就長成大魚。 */
+export const GROW_DAYS = 15;
 export const MAX_FISH = 12;
+/** 隔幾天以上再回來會觸發久別重逢迎接。 */
+export const REUNION_AWAY_DAYS = 3;
 
 export const KOI_PROFILES: readonly KoiProfile[] = [
   { id: 'koi-1', name: '小紅', body: '#f4f1ea', patches: ['#d8321f', '#e8502c'], pattern: 'kohaku', size: 0.15, speed: 0.06, boldness: 0.95, appetite: 0.7 },
@@ -207,7 +222,7 @@ export const SUNSET_HOUR = 18;
 export const LANTERN_COUNT = 9;
 export const LANTERN_COLORS: readonly string[] = ['#ffb35c', '#ff9248', '#ffd27a', '#f47a4a', '#ffe3a3'];
 
-/** 新生小魚的提示顯示多久。 */
+/** 新生小魚與長大提示顯示多久。 */
 export const NEWBORN_NOTICE_MS = 4000;
 
 /** 放大：最大倍率、按鈕一按的倍率、動畫時間。 */

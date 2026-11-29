@@ -1,3 +1,4 @@
+import { TRAIL_LIFETIME_MS, type AmbientMote, type WaterTrail } from './ambient';
 import { NIGHT_MAX_ALPHA, NIGHT_RGB, type KoiProfile } from './constants';
 import { mulberry32, type Fish, type LakeState } from './engine';
 
@@ -7,6 +8,7 @@ const BODY_PROFILE = [
   0.57, 0.49, 0.42, 0.35, 0.28, 0.22, 0.17, 0.13, 0.1, 0.08, 0.07,
 ] as const;
 const WATER_VEIL = '#1f6f66';
+const GLOW_SPRITE_SIZE = 64;
 
 interface Point {
   x: number;
@@ -53,6 +55,8 @@ export interface Reflection {
 export interface SkyDraw {
   darkness: number;
   reflections: readonly Reflection[];
+  trails?: readonly WaterTrail[];
+  ambient?: readonly AmbientMote[];
 }
 
 function hashId(id: string): number {
@@ -96,6 +100,37 @@ function makeMarkings(profile: KoiProfile, rng: () => number): Marking[] {
     addPatch(markings, 0.8, 4.8, random(-0.2, 0.2), 0.78, red);
     addPatch(markings, 7, 12, random(-0.25, 0.25), 0.86, red);
     addPatch(markings, 14, 18, random(-0.2, 0.2), 0.72, red);
+  } else if (profile.pattern === 'utsuri') {
+    // 寫鯉：墨黑底配上大面積白／金／朱色斑塊
+    const accent = profile.patches[0] ?? '#f2eee6';
+    addPatch(markings, 0.6, 5.2, random(-0.28, 0.28), 0.95, accent, 0.95);
+    addPatch(markings, 7.2, 12.6, random(-0.3, 0.3), 0.92, accent, 0.95);
+    addPatch(markings, 14.5, 18.6, random(-0.2, 0.2), 0.84, accent, 0.92);
+  } else if (profile.pattern === 'shusui') {
+    // 秋翠：背脊兩列深靛藍大鱗紋＋體側暖橘紅
+    const indigo = profile.patches[0] ?? '#305372';
+    const coral = profile.patches[1] ?? '#df6a42';
+    addPatch(markings, 2.5, 11.5, -0.78, 0.34, coral, 0.78);
+    addPatch(markings, 2.5, 11.5, 0.78, 0.34, coral, 0.78);
+    for (let s = 3; s <= 15; s += 2.2) {
+      addPatch(markings, s, s + 1.3, -0.26, 0.22, indigo, 0.9);
+      addPatch(markings, s, s + 1.3, 0.26, 0.22, indigo, 0.9);
+    }
+  } else if (profile.pattern === 'bekko') {
+    // 別甲：溫潤淺底上點綴俐落墨點
+    const ink = profile.patches[0] ?? '#1d2024';
+    const spots = 4 + Math.floor(rng() * 3);
+    for (let i = 0; i < spots; i++) {
+      const start = random(2, 16.2);
+      addPatch(markings, start, start + random(1.1, 2.3), random(-0.46, 0.46), random(0.28, 0.48), ink, 0.93);
+    }
+  } else if (profile.pattern === 'kujaku') {
+    // 孔雀：銀白底配柔和暖橘大斑與金網背影
+    const coral = profile.patches[0] ?? '#e06f2b';
+    const gold = profile.patches[1] ?? '#e8be5a';
+    addPatch(markings, 2, 17, 0, 0.65, gold, 0.36);
+    addPatch(markings, 1.2, 6, random(-0.2, 0.2), 0.86, coral, 0.86);
+    addPatch(markings, 8.5, 14, random(-0.22, 0.22), 0.82, coral, 0.86);
   } else if (profile.pattern === 'kohaku' || profile.pattern === 'sanke') {
     let cursor = random(0.8, 1.8);
     const count = 2 + Math.floor(rng() * 2);
@@ -372,7 +407,8 @@ function drawFish(
   const length = profile.size * w * depthScale;
   const maxHalfWidth = length * 0.16;
   const count = bodyContour(renderFish, profile, fish, w);
-  const finColor = profile.pattern === 'showa' || profile.body === '#1b1d22' ? '#c9ceca' : profile.body;
+  const darkBody = profile.pattern === 'showa' || profile.pattern === 'utsuri' || profile.body === '#1b1d22';
+  const finColor = darkBody ? '#c9ceca' : profile.body;
   const speedRatio = Math.max(0.35, fish.speed / profile.speed);
   const phase = renderFish.phase + nowMs * 0.001 * (2.5 + speedRatio * 1.7);
 
@@ -407,7 +443,7 @@ function drawFish(
       x + Math.cos(head.angle + side * 1.08) * length * 0.065,
       y + Math.sin(head.angle + side * 1.08) * length * 0.065,
     );
-    ctx.strokeStyle = profile.pattern === 'showa' ? 'rgba(190, 186, 178, 0.55)' : 'rgba(235, 225, 206, 0.72)';
+    ctx.strokeStyle = darkBody ? 'rgba(190, 186, 178, 0.55)' : 'rgba(235, 225, 206, 0.72)';
     ctx.lineWidth = Math.max(0.7, length * 0.008);
     ctx.lineCap = 'round';
     ctx.stroke();
@@ -432,7 +468,7 @@ function drawFish(
 
   traceSmoothClosedCurve(ctx, renderFish.contour, count);
   ctx.globalAlpha = 0.22;
-  ctx.strokeStyle = profile.pattern === 'showa' ? '#05090b' : '#415b5a';
+  ctx.strokeStyle = darkBody ? '#05090b' : '#415b5a';
   ctx.lineWidth = maxHalfWidth * 0.56;
   ctx.stroke();
 
@@ -440,7 +476,7 @@ function drawFish(
   ctx.moveTo(renderFish.spine[1].x, renderFish.spine[1].y);
   for (let i = 2; i <= 15; i++) ctx.lineTo(renderFish.spine[i].x, renderFish.spine[i].y);
   const shimmer = reducedMotion ? 0 : (Math.sin(nowMs * 0.0022 + renderFish.phase) + 1) * 0.025;
-  ctx.globalAlpha = (profile.body === '#e6a91c' ? 0.34 : 0.2) + shimmer;
+  ctx.globalAlpha = (profile.body === '#e6a91c' || profile.pattern === 'kujaku' ? 0.34 : 0.2) + shimmer;
   ctx.strokeStyle = '#fffdf4';
   ctx.lineWidth = maxHalfWidth * 0.36;
   ctx.lineCap = 'round';
@@ -483,16 +519,55 @@ function drawFish(
   ctx.globalAlpha = 1;
 }
 
+const rgbCache = new Map<string, [number, number, number] | null>();
+
+function parseHexRgb(hex: string): [number, number, number] | null {
+  if (rgbCache.has(hex)) return rgbCache.get(hex) ?? null;
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+  const rgb: [number, number, number] | null = m
+    ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)]
+    : null;
+  rgbCache.set(hex, rgb);
+  return rgb;
+}
+
 /** '#RRGGBB' → 'rgba(r, g, b, a)'；不是這個格式就原樣回傳。 */
 function withAlpha(hex: string, alpha: number): string {
-  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
-  if (!m) return hex;
-  return `rgba(${parseInt(m[1], 16)}, ${parseInt(m[2], 16)}, ${parseInt(m[3], 16)}, ${alpha})`;
+  const rgb = parseHexRgb(hex);
+  return rgb ? `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${alpha})` : hex;
+}
+
+interface LanternCache {
+  sprite: HTMLCanvasElement | null;
+  shimmerColor: string;
+}
+
+function createLanternCache(color: string): LanternCache {
+  const shimmerColor = withAlpha(color, 0.9);
+  if (typeof document === 'undefined') return { sprite: null, shimmerColor };
+  try {
+    const offscreen = document.createElement('canvas');
+    offscreen.width = GLOW_SPRITE_SIZE;
+    offscreen.height = GLOW_SPRITE_SIZE;
+    const offCtx = offscreen.getContext('2d');
+    if (!offCtx) return { sprite: null, shimmerColor };
+    const half = GLOW_SPRITE_SIZE / 2;
+    const glow = offCtx.createRadialGradient(half, half, 0, half, half, half);
+    glow.addColorStop(0, 'rgba(255, 255, 255, 0.5)');
+    glow.addColorStop(0.3, withAlpha(color, 0.4));
+    glow.addColorStop(1, withAlpha(color, 0));
+    offCtx.fillStyle = glow;
+    offCtx.fillRect(0, 0, GLOW_SPRITE_SIZE, GLOW_SPRITE_SIZE);
+    return { sprite: offscreen, shimmerColor };
+  } catch {
+    return { sprite: null, shimmerColor };
+  }
 }
 
 function drawReflections(
   ctx: CanvasRenderingContext2D,
   reflections: readonly Reflection[],
+  lanternCache: Map<string, LanternCache>,
   dark: number,
   w: number,
   h: number,
@@ -502,28 +577,35 @@ function drawReflections(
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   for (const spot of reflections) {
+    let cached = lanternCache.get(spot.color);
+    if (!cached) {
+      cached = createLanternCache(spot.color);
+      lanternCache.set(spot.color, cached);
+    }
     const sway = reducedMotion ? 0 : Math.sin(nowMs / 1800 + spot.phase) * w * 0.004;
     const cx = spot.x * w + sway;
     const cy = spot.y * h;
     const rx = Math.max(2, w * 0.008);
     const ry = Math.max(10, h * 0.045);
-    // 柔光柱：透明度從中心一路往外遞減，不能有外圈比內圈亮（會變靶心）。
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.scale(1, ry / rx);
-    const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, rx * 2);
-    glow.addColorStop(0, 'rgba(255, 255, 255, 0.5)');
-    glow.addColorStop(0.3, withAlpha(spot.color, 0.4));
-    glow.addColorStop(1, withAlpha(spot.color, 0));
     ctx.globalAlpha = 0.6 * dark;
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(0, 0, rx * 2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-    // 水波把倒影切成幾段橫向細光，各自輕輕左右晃。
+    if (cached.sprite) {
+      ctx.drawImage(cached.sprite, cx - rx * 2, cy - ry * 2, rx * 4, ry * 4);
+    } else {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(1, ry / rx);
+      const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, rx * 2);
+      glow.addColorStop(0, 'rgba(255, 255, 255, 0.5)');
+      glow.addColorStop(0.3, withAlpha(spot.color, 0.4));
+      glow.addColorStop(1, withAlpha(spot.color, 0));
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, rx * 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
     ctx.globalAlpha = 0.45 * dark;
-    ctx.fillStyle = withAlpha(spot.color, 0.9);
+    ctx.fillStyle = cached.shimmerColor;
     for (let k = -2; k <= 2; k++) {
       const half = rx * (2.6 - Math.abs(k) * 0.7);
       const shift = reducedMotion ? 0 : Math.sin(nowMs / 700 + spot.phase + k * 1.3) * rx;
@@ -533,8 +615,78 @@ function drawReflections(
   ctx.restore();
 }
 
+function drawTrails(
+  ctx: CanvasRenderingContext2D,
+  trails: readonly WaterTrail[],
+  w: number,
+  h: number,
+  nowMs: number,
+) {
+  ctx.save();
+  for (const trail of trails) {
+    const progress = (nowMs - trail.at) / TRAIL_LIFETIME_MS;
+    if (progress < 0 || progress > 1) continue;
+    const alpha = 0.24 * (1 - progress);
+    const r = 3 + progress * 12;
+    ctx.strokeStyle = `rgba(235, 250, 245, ${alpha})`;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(trail.x * w, trail.y * h, r, r * 0.72, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawAmbient(
+  ctx: CanvasRenderingContext2D,
+  motes: readonly AmbientMote[],
+  w: number,
+  h: number,
+) {
+  ctx.save();
+  for (const m of motes) {
+    const x = m.x * w;
+    const y = m.y * h;
+    if (m.kind === 'petal') {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(m.angle);
+      ctx.fillStyle = 'rgba(255, 214, 224, 0.72)';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, m.size, m.size * 0.55, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (m.kind === 'leaf') {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(m.angle);
+      ctx.fillStyle = 'rgba(205, 86, 46, 0.72)';
+      ctx.beginPath();
+      ctx.moveTo(m.size, 0);
+      ctx.quadraticCurveTo(0, -m.size * 0.65, -m.size, 0);
+      ctx.quadraticCurveTo(0, m.size * 0.65, m.size, 0);
+      ctx.fill();
+      ctx.restore();
+    } else if (m.kind === 'snow') {
+      ctx.fillStyle = 'rgba(244, 250, 255, 0.42)';
+      ctx.beginPath();
+      ctx.arc(x, y, m.size, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (m.kind === 'firefly') {
+      const pulse = (Math.sin(m.phase) + 1) * 0.5;
+      ctx.fillStyle = `rgba(255, 242, 168, ${0.15 + pulse * 0.65})`;
+      ctx.beginPath();
+      ctx.arc(x, y, m.size * (0.8 + pulse * 0.5), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
 export function createKoiRenderer() {
   const renderFishById = new Map<string, RenderFish>();
+  const profileById = new Map<string, KoiProfile>();
+  const lanternCache = new Map<string, LanternCache>();
 
   return function drawLake(
     ctx: CanvasRenderingContext2D,
@@ -550,8 +702,16 @@ export function createKoiRenderer() {
   ) {
     ctx.clearRect(0, 0, w, h);
 
-    for (const fish of state.fish) {
-      const profile = profiles.find((item) => item.id === fish.id);
+    profileById.clear();
+    for (const profile of profiles) profileById.set(profile.id, profile);
+
+    // 依水深由深到淺繪製，讓淺水魚自然游在深水魚上方。
+    const sortedFish = state.fish.length > 1
+      ? [...state.fish].sort((a, b) => a.z - b.z)
+      : state.fish;
+
+    for (const fish of sortedFish) {
+      const profile = profileById.get(fish.id);
       if (!profile) continue;
       let renderFish = renderFishById.get(fish.id);
       if (!renderFish) {
@@ -568,7 +728,11 @@ export function createKoiRenderer() {
       ctx.fillStyle = `rgba(${NIGHT_RGB}, ${dark * NIGHT_MAX_ALPHA})`;
       ctx.fillRect(0, 0, w, h);
       ctx.globalCompositeOperation = 'source-over';
-      drawReflections(ctx, sky!.reflections, dark, w, h, nowMs, reducedMotion);
+      drawReflections(ctx, sky!.reflections, lanternCache, dark, w, h, nowMs, reducedMotion);
+    }
+
+    if (sky?.trails && sky.trails.length > 0) {
+      drawTrails(ctx, sky.trails, w, h, nowMs);
     }
 
     for (const ripple of ripples) {
@@ -589,6 +753,10 @@ export function createKoiRenderer() {
       ctx.beginPath();
       ctx.arc(pellet.x * w, pellet.y * h, 2.4, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    if (sky?.ambient && sky.ambient.length > 0) {
+      drawAmbient(ctx, sky.ambient, w, h);
     }
   };
 }

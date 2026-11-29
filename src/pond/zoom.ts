@@ -24,6 +24,11 @@ export function zoomAt(view: View, s: number, px: number, py: number, w: number,
   return clampView({ s, tx: px - cx * s, ty: py - cy * s }, w, h);
 }
 
+/** 放大狀態下依手勢位移 (dx, dy) 平移畫面，不超過邊界。 */
+export function panView(start: View, dx: number, dy: number, w: number, h: number): View {
+  return clampView({ s: start.s, tx: start.tx + dx, ty: start.ty + dy }, w, h);
+}
+
 /** 把內容上的一點（未縮放座標）放到畫面中央、倍率 s。 */
 export function centerOn(contentX: number, contentY: number, s: number, w: number, h: number): View {
   return clampView({ s, tx: w / 2 - contentX * s, ty: h / 2 - contentY * s }, w, h);

@@ -13,6 +13,11 @@ function memoryStore(): PondStore {
   return createPondStore(kv);
 }
 
+function tapWater(water: HTMLElement, clientX: number, clientY: number, pointerId = 1) {
+  fireEvent.pointerDown(water, { pointerId, clientX, clientY });
+  fireEvent.pointerUp(water, { pointerId, clientX, clientY });
+}
+
 describe('Pond', () => {
   beforeEach(() => {
     window.localStorage.clear();
@@ -31,7 +36,7 @@ describe('Pond', () => {
     expect(screen.getByRole('heading', { name: SITE_TITLE })).toBeInTheDocument();
     expect(screen.getByText(HINT)).toBeInTheDocument();
     const water = screen.getByLabelText('池面，點一下撒飼料');
-    fireEvent.pointerDown(water, { clientX: 2, clientY: 2 });
+    tapWater(water, 2, 2);
     expect(screen.queryByText(HINT)).not.toBeInTheDocument();
     expect(feed).toHaveBeenCalledTimes(1);
     expect(feed.mock.calls[0][0]).toBe('2026-11-21');
@@ -40,18 +45,35 @@ describe('Pond', () => {
   it('records a feed day only once per visit day', () => {
     const store = memoryStore();
     const feed = vi.spyOn(store, 'feed');
-    vi.spyOn(performance, 'now').mockReturnValueOnce(1000).mockReturnValueOnce(5000);
+    vi.spyOn(performance, 'now')
+      .mockReturnValueOnce(1000)
+      .mockReturnValueOnce(1020)
+      .mockReturnValueOnce(5000)
+      .mockReturnValueOnce(5020);
     render(<Pond store={store} now={NOW} />);
     const water = screen.getByLabelText('池面，點一下撒飼料');
-    fireEvent.pointerDown(water, { clientX: 2, clientY: 2 });
-    fireEvent.pointerDown(water, { clientX: 3, clientY: 3 });
+    tapWater(water, 2, 2);
+    tapWater(water, 3, 3);
     expect(feed).toHaveBeenCalledTimes(1);
   });
 
-  it('has only the magnifier button and no rename form', () => {
-    render(<Pond store={memoryStore()} now={NOW} />);
-    expect(screen.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['放大']);
+  it('toggles pond status card from the title and lets users rename a fish inside it', () => {
+    const store = memoryStore();
+    render(<Pond store={store} now={NOW} />);
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    const titleBtn = screen.getByRole('button', { name: SITE_TITLE });
+    fireEvent.click(titleBtn);
+    expect(screen.getByLabelText('池塘近況')).toBeInTheDocument();
+
+    const firstFishBtn = screen.getByRole('button', { name: '小紅' });
+    fireEvent.click(firstFishBtn);
+    const input = screen.getByLabelText('新名字');
+    fireEvent.change(input, { target: { value: '阿紅' } });
+    fireEvent.click(screen.getByRole('button', { name: '存' }));
+    expect(screen.getByRole('button', { name: '阿紅' })).toBeInTheDocument();
+
+    fireEvent.click(titleBtn);
+    expect(screen.queryByLabelText('池塘近況')).not.toBeInTheDocument();
   });
 });
 
@@ -75,18 +97,31 @@ describe('Pond zoom', () => {
     expect(document.querySelector<HTMLElement>('.pp-zoom')!.style.transform).toContain('scale(1)');
   });
 
-  it('two fingers zoom without scattering food', () => {
+  it('two fingers zoom without scattering food even on the first finger', () => {
     const store = memoryStore();
     const feed = vi.spyOn(store, 'feed');
     render(<Pond store={store} now={NOW} />);
     const water = screen.getByLabelText('池面，點一下撒飼料');
     fireEvent.pointerDown(water, { pointerId: 1, pointerType: 'touch', clientX: 40, clientY: 100 });
-    feed.mockClear();
     fireEvent.pointerDown(water, { pointerId: 2, pointerType: 'touch', clientX: 60, clientY: 100 });
     fireEvent.pointerMove(water, { pointerId: 2, pointerType: 'touch', clientX: 80, clientY: 100 });
+    fireEvent.pointerUp(water, { pointerId: 1, pointerType: 'touch', clientX: 40, clientY: 100 });
+    fireEvent.pointerUp(water, { pointerId: 2, pointerType: 'touch', clientX: 80, clientY: 100 });
     expect(feed).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: '縮回全景' })).toBeInTheDocument();
-    fireEvent.pointerUp(water, { pointerId: 1, pointerType: 'touch' });
-    fireEvent.pointerUp(water, { pointerId: 2, pointerType: 'touch' });
+  });
+
+  it('dragging while zoomed pans without scattering food', () => {
+    const store = memoryStore();
+    const feed = vi.spyOn(store, 'feed');
+    render(<Pond store={store} now={NOW} />);
+    fireEvent.click(screen.getByRole('button', { name: '放大' }));
+    const water = screen.getByLabelText('池面，點一下撒飼料');
+    const before = document.querySelector<HTMLElement>('.pp-zoom')!.style.transform;
+    fireEvent.pointerDown(water, { pointerId: 1, pointerType: 'mouse', button: 0, clientX: 50, clientY: 100 });
+    fireEvent.pointerMove(water, { pointerId: 1, pointerType: 'mouse', button: 0, clientX: 20, clientY: 70 });
+    fireEvent.pointerUp(water, { pointerId: 1, pointerType: 'mouse', button: 0, clientX: 20, clientY: 70 });
+    expect(document.querySelector<HTMLElement>('.pp-zoom')!.style.transform).not.toBe(before);
+    expect(feed).not.toHaveBeenCalled();
   });
 });

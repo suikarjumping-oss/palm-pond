@@ -410,3 +410,16 @@ export function step(
 
   return { t, fish, pellets, seq: state.seq, events, pointer: state.pointer ? { ...state.pointer } : null };
 }
+
+/** 久別重逢時，讓部分魚群主動往池中央淺水處游來迎接。 */
+export function welcomeToCenter(state: LakeState, rng: Rng): LakeState {
+  const fish = state.fish.map((item, idx) => {
+    if (idx % 2 !== 0) return item;
+    return {
+      ...item,
+      wanderTarget: { x: 0.36 + rng() * 0.28, y: 0.36 + rng() * 0.28 },
+      targetZ: Math.min(Z_MAX, Math.max(item.targetZ, 0.82)),
+    };
+  });
+  return { ...state, fish };
+}

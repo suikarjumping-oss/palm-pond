@@ -1,0 +1,21 @@
+{
+  "name": "半畝塘",
+  "short_name": "半畝塘",
+  "description": "一池錦鯉，點水面撒點飼料。",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f2a2a",
+  "theme_color": "#0f2a2a",
+  "icons": [
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
