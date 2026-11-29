@@ -3,7 +3,10 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
-html, body, #root { margin: 0; height: 100%; }
+html, body, #root { margin: 0; height: 100%; overflow: hidden; }
+/* iOS 加到主畫面後，100dvh 會少算狀態列那一截；改用 fixed 貼滿整個螢幕。 */
+html, body { position: fixed; inset: 0; width: 100%; }
+body { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body {
   background: #0f2a2a;
   overscroll-behavior: none;
