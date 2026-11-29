@@ -75,6 +75,25 @@ describe('Pond', () => {
     fireEvent.click(titleBtn);
     expect(screen.queryByLabelText('池塘近況')).not.toBeInTheDocument();
   });
+
+  it('restores a pond from a backup code pasted into the status card', async () => {
+    const source = memoryStore();
+    source.renameFish('koi-1', '阿福');
+    const code = source.exportCode();
+
+    render(<Pond store={memoryStore()} now={NOW} />);
+    fireEvent.click(screen.getByRole('button', { name: SITE_TITLE }));
+    const box = screen.getByPlaceholderText('貼上先前備份的紀錄文字');
+
+    fireEvent.change(box, { target: { value: 'not a code' } });
+    fireEvent.click(screen.getByRole('button', { name: '匯入還原' }));
+    expect(screen.getByText('紀錄格式不正確，請確認是否完整複製')).toBeInTheDocument();
+
+    fireEvent.change(box, { target: { value: code } });
+    fireEvent.click(screen.getByRole('button', { name: '匯入還原' }));
+    expect(screen.getByText('已還原池塘紀錄')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: '阿福' })).toBeInTheDocument();
+  });
 });
 
 describe('Pond zoom', () => {
