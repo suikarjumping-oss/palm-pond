@@ -12,6 +12,12 @@ import type { FishRow, KoiPattern } from './fish';
 export const STORAGE_KEY = 'palm-pond-v1';
 const BACKUP_PREFIX = 'POND1:';
 const MAX_NAME_LEN = 12;
+/** 名字最多佔這麼多 UTF-16 單位：擋掉一個字疊上千個組合符號的亂碼名。 */
+const MAX_NAME_UNITS = 48;
+/** 切「一個字」用的分段器只建一次；不支援的環境退回 Array.from（code point）。 */
+const SEGMENTER = typeof Intl !== 'undefined' && 'Segmenter' in Intl
+  ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+  : null;
 const PATTERNS: readonly KoiPattern[] = [
   'kohaku', 'sanke', 'showa', 'tancho', 'solid', 'asagi',
   'utsuri', 'shusui', 'bekko', 'kujaku',
@@ -86,7 +92,18 @@ const UNSAFE_NAME_CHARS = /[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u2028-\
 
 /** 名字一律去掉看不見的字元、修剪空白、截到 MAX_NAME_LEN（改名與匯入走同一套規則）。 */
 export function cleanName(name: string): string {
-  return name.replace(UNSAFE_NAME_CHARS, '').trim().slice(0, MAX_NAME_LEN);
+  const text = name.replace(UNSAFE_NAME_CHARS, '').trim();
+  const parts = SEGMENTER
+    ? Array.from(SEGMENTER.segment(text), (item) => item.segment)
+    : Array.from(text);
+  let out = '';
+  let count = 0;
+  for (const part of parts) {
+    if (count >= MAX_NAME_LEN || out.length + part.length > MAX_NAME_UNITS) break;
+    out += part;
+    count++;
+  }
+  return out.trim();
 }
 
 function parseFish(value: unknown): StoredFish | null {

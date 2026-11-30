@@ -30,6 +30,21 @@ describe('別人給的備份碼', () => {
     expect(cleanName('🐟👨\u200d👩\u200d👧')).toBe('🐟👨\u200d👩\u200d👧');
   });
 
+  it('emoji 在第 12 字的邊界不會被切半', () => {
+    const r = cleanName('一二三四五六七八九十十' + '🐟🐟');
+    expect(r).toBe('一二三四五六七八九十十🐟');
+    expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(r)).toBe(false);
+  });
+
+  it('組合 emoji 算一個字', () => {
+    const family = '👨‍👩‍👧';
+    expect(cleanName(family.repeat(3))).toBe(family.repeat(3));
+  });
+
+  it('疊滿組合符號的字有總長上限', () => {
+    expect(cleanName('a' + '́'.repeat(5000) + 'b')).toBe('');
+  });
+
   it('只有看不見字元的名字整隻丟掉', () => {
     expect(parseSave(JSON.stringify({ v: 1, fedDays: [], fish: [fish({ name: '​‮ ' })] }))).toBeNull();
   });
