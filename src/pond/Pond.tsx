@@ -23,7 +23,7 @@ import { exportPondPostcard } from './postcard';
 import { readRoster, visibleProfiles, type PondRoster } from './roster';
 import { darkness, rainRipplesDue, seasonOf, type Season } from './sky';
 import { createPondAudio, type PondAudio } from './sound';
-import { createPondStore, type PondStore } from './store';
+import { cleanName, createPondStore, type PondStore } from './store';
 import { visitOpening, type GreetingBanner } from './visit';
 import { weatherAt, weatherLabel, type PondEnv } from './weather';
 import {
@@ -454,7 +454,7 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
   const renameFish = (id: string, name: string) => {
     const store = storeRef.current;
     if (!store || !store.renameFish(id, name)) return;
-    const cleaned = name.trim().slice(0, 12);
+    const cleaned = cleanName(name);
     profilesRef.current = profilesRef.current.map((p) => (p.id === id ? { ...p, name: cleaned } : p));
     setRoster(readRoster(store, localDateKey(now()), reunionDaysRef.current));
   };

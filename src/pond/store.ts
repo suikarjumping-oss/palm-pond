@@ -18,6 +18,10 @@ const PATTERNS: readonly KoiPattern[] = [
 ];
 /** 餵食日只留最近這麼多天（長大最多算 GROW_DAYS 天，生小魚看 7 天）。 */
 const KEEP_FEED_DAYS = 400;
+/** 魚的 id 上限（正常最長約 30 字，如 fry-2026-11-30-2147483646）。 */
+const MAX_ID_LEN = 64;
+/** 備份碼長度上限：滿池 12 隻魚加 400 天紀錄約 10KB，給足餘裕仍擋掉惡意的超大字串。 */
+const MAX_CODE_LEN = 64 * 1024;
 
 interface StoredFish {
   id: string;
@@ -76,17 +80,28 @@ function freshSave(): PondSave {
 
 const isDateKey = (value: unknown): value is string => typeof value === 'string' && dayNumber(value) !== null;
 
+/** 控制字元與雙向文字覆寫字元：別人給的備份碼可能用它們讓名字顯示錯亂。 */
+// eslint-disable-next-line no-control-regex -- 這裡就是要濾掉控制字元
+const UNSAFE_NAME_CHARS = /[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g;
+
+/** 名字一律去掉看不見的字元、修剪空白、截到 MAX_NAME_LEN（改名與匯入走同一套規則）。 */
+export function cleanName(name: string): string {
+  return name.replace(UNSAFE_NAME_CHARS, '').trim().slice(0, MAX_NAME_LEN);
+}
+
 function parseFish(value: unknown): StoredFish | null {
   if (!value || typeof value !== 'object') return null;
   const row = value as Record<string, unknown>;
-  if (typeof row.id !== 'string' || row.id === '') return null;
-  if (row.slug !== null && typeof row.slug !== 'string') return null;
-  if (typeof row.name !== 'string' || row.name === '') return null;
+  if (typeof row.id !== 'string' || row.id === '' || row.id.length > MAX_ID_LEN) return null;
+  if (row.slug !== null && (typeof row.slug !== 'string' || row.slug.length > MAX_ID_LEN)) return null;
+  if (typeof row.name !== 'string') return null;
+  const name = cleanName(row.name);
+  if (name === '') return null;
   if (typeof row.pattern !== 'string' || !PATTERNS.includes(row.pattern as KoiPattern)) return null;
   if (typeof row.seed !== 'number' || !Number.isInteger(row.seed)) return null;
   if (row.bornOn !== null && !isDateKey(row.bornOn)) return null;
   return {
-    id: row.id, slug: row.slug, name: row.name, pattern: row.pattern as KoiPattern, seed: row.seed, bornOn: row.bornOn,
+    id: row.id, slug: row.slug, name, pattern: row.pattern as KoiPattern, seed: row.seed, bornOn: row.bornOn,
   };
 }
 
@@ -97,13 +112,22 @@ export function parseSave(text: string | null): PondSave | null {
     if (!data || typeof data !== 'object') return null;
     const record = data as Record<string, unknown>;
     if (record.v !== 1 || !Array.isArray(record.fish) || !Array.isArray(record.fedDays)) return null;
-    const fish = record.fish.map(parseFish).filter((row): row is StoredFish => row !== null);
+    const seen = new Set<string>();
+    const fish: StoredFish[] = [];
+    for (const item of record.fish) {
+      const row = parseFish(item);
+      // 同一個 id 只留第一隻，避免畫面與名冊錯亂。
+      if (!row || seen.has(row.id)) continue;
+      seen.add(row.id);
+      fish.push(row);
+      if (fish.length >= MAX_FISH) break;
+    }
     if (fish.length === 0) return null;
-    const fedDays = [...new Set(record.fedDays.filter(isDateKey))].sort();
-    const save: PondSave = { v: 1, fish: fish.slice(0, MAX_FISH), fedDays };
+    const fedDays = [...new Set(record.fedDays.filter(isDateKey))].sort().slice(-KEEP_FEED_DAYS);
+    const save: PondSave = { v: 1, fish, fedDays };
     if (isDateKey(record.lastVisitDay)) save.lastVisitDay = record.lastVisitDay;
     if (Array.isArray(record.grownNotified)) {
-      save.grownNotified = [...new Set(record.grownNotified.filter((id): id is string => typeof id === 'string'))];
+      save.grownNotified = [...new Set(record.grownNotified.filter((id): id is string => typeof id === 'string' && seen.has(id)))];
     }
     return save;
   } catch {
@@ -224,7 +248,7 @@ export function createPondStore(storage: KeyValue = browserStorage()): PondStore
       };
     },
     renameFish(id, name) {
-      const cleaned = name.trim().slice(0, MAX_NAME_LEN);
+      const cleaned = cleanName(name);
       if (!cleaned) return false;
       const data = load();
       let changed = false;
@@ -265,7 +289,7 @@ export function createPondStore(storage: KeyValue = browserStorage()): PondStore
     },
     importCode(code) {
       const trimmed = code.trim();
-      if (!trimmed) return false;
+      if (!trimmed || trimmed.length > MAX_CODE_LEN) return false;
       try {
         const raw = trimmed.startsWith(BACKUP_PREFIX)
           ? decodeUtf8Base64(trimmed.slice(BACKUP_PREFIX.length))

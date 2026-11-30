@@ -21,7 +21,9 @@ export function createPondAudio(): PondAudio {
 
   const ensureContext = (): AudioContext | null => {
     if (ctx) {
-      if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
+      // iOS Safari 接電話、切背景或鎖屏回來後狀態會是非標準的 'interrupted'，不只 'suspended'；
+      // 只要不是 running 就試著喚醒（在點擊裡呼叫時一定成功）。
+      if (ctx.state !== 'running' && ctx.state !== 'closed') void ctx.resume().catch(() => {});
       return ctx;
     }
     if (typeof window === 'undefined') return null;
