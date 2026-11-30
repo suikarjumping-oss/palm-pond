@@ -105,3 +105,72 @@ describe('iOS 水聲', () => {
     expect(made[0].resume).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('iOS 音訊工作階段', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const stubCtx = () => {
+    const node = () => ({
+      connect: vi.fn(), disconnect: vi.fn(), start: vi.fn(), stop: vi.fn(), type: '',
+      frequency: { value: 0, setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
+      gain: { value: 0, setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn(), setTargetAtTime: vi.fn() },
+    });
+    const made: object[] = [];
+    class FakeCtx {
+      state = 'running';
+      currentTime = 0;
+      destination = {};
+      resume = vi.fn(() => Promise.resolve());
+      close = vi.fn(() => Promise.resolve());
+      createOscillator = node;
+      createGain = node;
+      constructor() { made.push(this); }
+    }
+    vi.stubGlobal('AudioContext', FakeCtx);
+    return made;
+  };
+
+  it('開水聲設 playback、關掉還原 auto', () => {
+    stubCtx();
+    const audioSession = { type: 'auto' };
+    vi.stubGlobal('navigator', { audioSession });
+    const audio = createPondAudio();
+    audio.setEnabled(true);
+    expect(audioSession.type).toBe('playback');
+    audio.setEnabled(false);
+    expect(audioSession.type).toBe('auto');
+  });
+
+  it('開著水聲時 dispose 會還原 auto', () => {
+    stubCtx();
+    const audioSession = { type: 'auto' };
+    vi.stubGlobal('navigator', { audioSession });
+    const audio = createPondAudio();
+    audio.setEnabled(true);
+    audio.dispose();
+    expect(audioSession.type).toBe('auto');
+  });
+
+  it('沒有 navigator.audioSession 時不拋錯、音訊照常建立', () => {
+    const made = stubCtx();
+    vi.stubGlobal('navigator', {});
+    const audio = createPondAudio();
+    expect(() => audio.setEnabled(true)).not.toThrow();
+    expect(made).toHaveLength(1);
+    expect(() => audio.setEnabled(false)).not.toThrow();
+    expect(() => audio.dispose()).not.toThrow();
+  });
+
+  it('設定 type 拋錯時不影響水聲', () => {
+    const made = stubCtx();
+    const audioSession = {
+      get type() { return 'auto'; },
+      set type(_v: string) { throw new Error('denied'); },
+    };
+    vi.stubGlobal('navigator', { audioSession });
+    const audio = createPondAudio();
+    expect(() => audio.setEnabled(true)).not.toThrow();
+    expect(made).toHaveLength(1);
+    expect(() => audio.setEnabled(false)).not.toThrow();
+  });
+});

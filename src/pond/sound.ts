@@ -12,6 +12,19 @@ export interface PondAudio {
   dispose(): void;
 }
 
+type AudioSessionType = 'auto' | 'playback' | 'transient' | 'transient-solo' | 'ambient' | 'play-and-record';
+
+// iPhone 靜音鍵開著時 Web Audio 預設跟著靜音；開水聲時改 playback，代價是會暫停其他 App 的音樂，關掉就還原
+const setAudioSession = (type: AudioSessionType): void => {
+  try {
+    if (typeof navigator === 'undefined') return;
+    const session = (navigator as Navigator & { audioSession?: { type: AudioSessionType } }).audioSession;
+    if (session) session.type = type;
+  } catch {
+    /* 不支援或被拒絕就略過 */
+  }
+};
+
 export function createPondAudio(): PondAudio {
   let enabled = false;
   let ctx: AudioContext | null = null;
@@ -111,6 +124,7 @@ export function createPondAudio(): PondAudio {
   return {
     isEnabled: () => enabled,
     setEnabled(on) {
+      if (on !== enabled) setAudioSession(on ? 'playback' : 'auto');
       enabled = on;
       if (on) ensureContext();
       syncRain();
@@ -128,6 +142,8 @@ export function createPondAudio(): PondAudio {
       syncRain();
     },
     dispose() {
+      if (enabled) setAudioSession('auto');
+      enabled = false;
       try {
         rainSource?.stop();
         rainSource?.disconnect();
