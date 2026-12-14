@@ -240,11 +240,14 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
     const garden = gardenRef.current;
     const silk = silkRef.current;
     if (!bg || !garden || !silk) return;
+    // complete 可能早於已排入佇列的 load 事件，兩張圖都到時也只合成一次。
+    let painted = false;
     const paint = () => {
-      if (!bg.complete || !bg.naturalWidth || !silk.complete || !silk.naturalWidth) return;
+      if (painted || !bg.complete || !bg.naturalWidth || !silk.complete || !silk.naturalWidth) return;
       const ctx = garden.getContext('2d', { alpha: false });
       if (!ctx) return;
       paintGarden(ctx, bg, dark, silk);
+      painted = true;
       garden.parentElement?.classList.add('is-painted');
     };
     paint();
