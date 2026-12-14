@@ -482,14 +482,20 @@
   margin: 0 auto;
   box-shadow: 0 0 0 1px #4c331b22, 0 0 0 8px #fff8e51a, 0 0 0 9px #6c655233, 0 2px 38px #24231830;
 }
-.pp-silk { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.pp-lamp { position: absolute; inset: 0 0 auto; width: 100%; pointer-events: none; }
+.pp-garden { display: none; position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.pp-scene.is-painted .pp-garden { display: block; }
+.pp-scene.is-painted .pp-bg, .pp-scene.is-painted .pp-night { display: none; }
+.pp-water { will-change: transform; }
+@media (max-aspect-ratio: 941/1672) {
+  .pp-scroll, .pp-scroll.is-night { background: #0f2a2a; }
+  .pp-shell { box-shadow: none; }
+}
 .pp-scene::after {
   content: '';
   position: absolute;
-  inset: 0;
+  inset: 80% 0 0;
   pointer-events: none;
-  background: linear-gradient(transparent 80%, #062e2a47);
+  background: linear-gradient(transparent, #062e2a47);
 }
 .pp-title { top: calc(14px + env(safe-area-inset-top)); right: 11px; }
 .pp-title-button {

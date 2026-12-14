@@ -17,7 +17,7 @@ import {
   addFish, initLake, scatter, setPointer, step, welcomeToCenter,
   type Fish, type LakeState,
 } from './engine';
-import { lightLantern } from './lantern';
+import { paintGarden } from './garden';
 import { pickPondVerse } from './poems';
 import PondStatus from './PondStatus';
 import { exportPondPostcard } from './postcard';
@@ -178,7 +178,7 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
   const silkRef = useRef<HTMLImageElement | null>(null);
   const nameKey = useRef(0);
   const nameRef = useRef<HTMLSpanElement | null>(null);
-  const lanternRef = useRef<HTMLCanvasElement | null>(null);
+  const gardenRef = useRef<HTMLCanvasElement | null>(null);
   const fedDayRef = useRef<string | null>(null);
   if (rendererRef.current === null) rendererRef.current = createKoiRenderer();
   if (audioRef.current === null) audioRef.current = createPondAudio();
@@ -235,11 +235,29 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
   }, []);
 
   useEffect(() => {
-    const lamp = lanternRef.current?.getContext('2d');
-    if (lamp) {
-      lamp.clearRect(0, 0, 941, 414);
-      lightLantern(lamp, dark);
-    }
+    // 原畫、暮色、石燈與水紋只在換季／天色改變時合一次。魚和雨滴照原速畫。
+    const bg = bgImgRef.current;
+    const garden = gardenRef.current;
+    const silk = silkRef.current;
+    if (!bg || !garden || !silk) return;
+    const paint = () => {
+      if (!bg.complete || !bg.naturalWidth || !silk.complete || !silk.naturalWidth) return;
+      const ctx = garden.getContext('2d', { alpha: false });
+      if (!ctx) return;
+      paintGarden(ctx, bg, dark, silk);
+      garden.parentElement?.classList.add('is-painted');
+    };
+    paint();
+    bg.addEventListener('load', paint);
+    silk.addEventListener('load', paint);
+    return () => {
+      bg.removeEventListener('load', paint);
+      silk.removeEventListener('load', paint);
+      garden.parentElement?.classList.remove('is-painted');
+    };
+  }, [dark, season]);
+
+  useEffect(() => {
     darknessRef.current = dark;
   }, [dark]);
 
@@ -792,9 +810,8 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
           <img ref={bgImgRef} className="pp-bg" src={SEASON_BACKGROUNDS[season]} alt="" draggable={false} />
           <div className="pp-night" aria-hidden="true"
             style={{ background: `rgba(${NIGHT_RGB}, 1)`, opacity: dark * NIGHT_MAX_ALPHA }} />
-          {dark > 0 && <canvas ref={lanternRef} width={941} height={414} className="pp-lamp" aria-hidden="true" />}
-          <img ref={silkRef} src={waterSilk} className="pp-silk" alt="" draggable={false}
-            style={{ opacity: 1 - 0.78 * dark }} />
+          <img ref={silkRef} src={waterSilk} alt="" hidden />
+          <canvas ref={gardenRef} width={941} height={1672} className="pp-garden" aria-hidden="true" />
           <div ref={waterRef} className="pp-water" style={water}>
             <canvas role="button" tabIndex={0} onKeyDown={event => {
               if (event.key !== 'Enter' && event.key !== ' ') return;

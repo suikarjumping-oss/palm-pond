@@ -1,8 +1,10 @@
+import { NIGHT_MAX_ALPHA, NIGHT_RGB } from './constants';
+
 /**
  * 四張原畫共用座標。只在天色改變時畫一次石燈籠，也把同一束光帶進明信片。
  * 邊界是 941 × 1672 畫心的上半部，不用在每一幀重畫。
  */
-export function lightLantern(ctx: CanvasRenderingContext2D, darkness: number) {
+function lightLantern(ctx: CanvasRenderingContext2D, darkness: number) {
   if (!darkness) return;
   ctx.save();
   ctx.globalAlpha = darkness;
@@ -27,4 +29,23 @@ export function lightLantern(ctx: CanvasRenderingContext2D, darkness: number) {
     ctx.fillRect(x - 3, 224, 6, 14);
   }
   ctx.restore();
+}
+
+export function paintGarden(
+  ctx: CanvasRenderingContext2D,
+  bg: HTMLImageElement,
+  dark: number,
+  silk?: HTMLImageElement | null,
+) {
+  ctx.drawImage(bg, 0, 0, 941, 1672);
+  if (dark > 0) {
+    ctx.fillStyle = `rgba(${NIGHT_RGB}, ${dark * NIGHT_MAX_ALPHA})`;
+    ctx.fillRect(0, 0, 941, 1672);
+    lightLantern(ctx, dark);
+  }
+  if (silk?.complete && silk.naturalWidth > 0) {
+    ctx.globalAlpha = 1 - .78 * dark;
+    ctx.drawImage(silk, 0, 0, 941, 1672);
+    ctx.globalAlpha = 1;
+  }
 }
