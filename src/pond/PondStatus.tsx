@@ -1,5 +1,6 @@
 /** 點右上角「半畝塘」展開的池塘小抄：魚兒名冊、改名、水聲、明信片、換機備份。 */
 import { useState } from 'react';
+import type { StorageIssue } from './store';
 import type { FormEvent } from 'react';
 import type { PondRoster, RosterFish } from './roster';
 
@@ -11,14 +12,15 @@ interface Props {
   onToggleSound: () => void;
   postcardBusy: boolean;
   onPostcard: () => void;
-  onRename: (id: string, name: string) => void;
+  onRename: (id: string, name: string) => boolean;
+  issue: () => StorageIssue | null;
   exportCode: () => string;
   /** 匯入成功回傳 true。 */
   importCode: (code: string) => boolean;
 }
 
 export default function PondStatus({
-  meta, roster, soundOn, onToggleSound, postcardBusy, onPostcard, onRename, exportCode, importCode,
+  meta, roster, soundOn, onToggleSound, postcardBusy, onPostcard, onRename, exportCode, importCode, issue,
 }: Props) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
@@ -32,12 +34,15 @@ export default function PondStatus({
 
   const submitRename = (event: FormEvent) => {
     event.preventDefault();
-    if (editingId) onRename(editingId, draftName);
-    setEditingId(null);
+    if (editingId && onRename(editingId, draftName)) setEditingId(null);
   };
 
   const handleCopyBackup = async () => {
     const code = exportCode();
+    if (!code) {
+      setBackupMsg('無法完整讀取這座池塘，沒有複製。');
+      return;
+    }
     try {
       await navigator.clipboard.writeText(code);
       setBackupMsg('已複製池塘紀錄，換手機貼上即可還原');
@@ -51,6 +56,8 @@ export default function PondStatus({
     if (importCode(backupInput)) {
       setBackupInput('');
       setBackupMsg('已還原池塘紀錄');
+    } else if (issue()) {
+      setBackupMsg('未還原。請保留備份碼，稍後再試。');
     } else {
       setBackupMsg('紀錄格式不正確，請確認是否完整複製');
     }
@@ -64,7 +71,7 @@ export default function PondStatus({
             type="text"
             className="pp-rename-input"
             value={draftName}
-            maxLength={12}
+            maxLength={48}
             autoFocus
             aria-label="新名字"
             onChange={(e) => setDraftName(e.target.value)}
@@ -126,10 +133,10 @@ export default function PondStatus({
             rows={2}
             placeholder="貼上先前備份的紀錄文字"
             value={backupInput}
-            onChange={(e) => setBackupInput(e.target.value)}
+            onChange={(e) => { setBackupInput(e.target.value); setBackupMsg(null); }}
           />
           <button type="button" className="pp-action-pill" onClick={handleImportBackup}>匯入還原</button>
-          {backupMsg && <p className="pp-backup-msg">{backupMsg}</p>}
+          {backupMsg && <p className="pp-backup-msg" role="status">{backupMsg}</p>}
         </div>
       </details>
     </aside>

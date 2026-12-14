@@ -1,6 +1,6 @@
 /**
  * 每位訪客自己的池子，只存在這台裝置的瀏覽器（localStorage）。
- * 存不了（無痕、被擋）時退回記憶體，這次照常玩，下次重來。
+ * 存不了仍能玩，改名、匯入與餵食紀錄則只認確實寫回本機的版本。
  */
 import {
   FRY_NAMES, GROW_DAYS, KOI_PROFILES, MAX_FISH,
@@ -57,21 +57,12 @@ export interface KeyValue {
   setItem(key: string, value: string): void;
 }
 
-function memoryStorage(): KeyValue {
-  const map = new Map<string, string>();
-  return { getItem: (key) => map.get(key) ?? null, setItem: (key, value) => void map.set(key, value) };
-}
-
 export function browserStorage(): KeyValue {
-  try {
-    const storage = window.localStorage;
-    const probe = '__palm-pond-probe__';
-    storage.setItem(probe, '1');
-    storage.removeItem(probe);
-    return storage;
-  } catch {
-    return memoryStorage();
-  }
+  // 取用 localStorage 本身也可能拋錯。每次操作再取，權限恢復不用重整。
+  return {
+    getItem: key => window.localStorage.getItem(key),
+    setItem: (key, value) => window.localStorage.setItem(key, value),
+  };
 }
 
 function freshSave(): PondSave {
@@ -122,7 +113,7 @@ function parseFish(value: unknown): StoredFish | null {
   };
 }
 
-export function parseSave(text: string | null): PondSave | null {
+export function parseSave(text: string | null, strict = false): PondSave | null {
   if (!text) return null;
   try {
     const data: unknown = JSON.parse(text);
@@ -145,6 +136,14 @@ export function parseSave(text: string | null): PondSave | null {
     if (isDateKey(record.lastVisitDay)) save.lastVisitDay = record.lastVisitDay;
     if (Array.isArray(record.grownNotified)) {
       save.grownNotified = [...new Set(record.grownNotified.filter((id): id is string => typeof id === 'string' && seen.has(id)))];
+    }
+    // 舊版寬鬆解析用於檢視。寫回或匯入前，不得默默剔除任何一筆資料。
+    if (strict) {
+      if (fish.length !== record.fish.length || fedDays.length !== record.fedDays.length) return null;
+      if (fish.some((row, i) => row.name !== (record.fish as StoredFish[])[i].name)) return null;
+      if ('lastVisitDay' in record && !save.lastVisitDay) return null;
+      if ('grownNotified' in record && (!Array.isArray(record.grownNotified)
+        || record.grownNotified.length !== save.grownNotified?.length)) return null;
     }
     return save;
   } catch {
@@ -182,7 +181,7 @@ function decodeUtf8Base64(encoded: string): string {
   const binary = atob(encoded);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return new TextDecoder().decode(bytes);
+  return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
 }
 
 /** 照規則決定今天要不要生小魚；要的話回新魚，不改 save。 */
@@ -207,7 +206,11 @@ export function maybeSpawn(save: PondSave, today: string, rng: () => number): St
   };
 }
 
+export type StorageIssue = 'protected' | 'unavailable' | 'write' | 'changed';
 export interface PondStore {
+  issue(): StorageIssue | null;
+  /** 只重試原本那一餐，不重新抽籤；跨日或池子變更就放棄。 */
+  retryFeed(today: string): string | null;
   open(): FishRow[];
   /** 記今天餵過；一天只算一次。回新生小魚的 id，沒生回 null。 */
   feed(today: string, rng: () => number): string | null;
@@ -226,28 +229,68 @@ export interface PondStore {
 }
 
 export function createPondStore(storage: KeyValue = browserStorage()): PondStore {
-  const load = (): PondSave => parseSave(storage.getItem(STORAGE_KEY)) ?? freshSave();
-  const save = (data: PondSave) => {
+  let issue: StorageIssue | null = null;
+  let snapshot: string | null = null;
+  let pending: { before: string | null; today: string; data: PondSave; fry: string | null } | null = null;
+  const load = (): PondSave => {
+    issue = null;
     try {
-      storage.setItem(STORAGE_KEY, JSON.stringify(data));
+      snapshot = storage.getItem(STORAGE_KEY);
+      if (snapshot === null) return freshSave();
+      const data = parseSave(snapshot, true);
+      if (data) return data;
+      issue = 'protected';
     } catch {
-      /* 存不了就只活在這次 */
+      issue = 'unavailable';
+    }
+    return freshSave(); // 僅供畫面使用，不得寫回
+  };
+  const save = (data: PondSave): boolean => {
+    if (issue) return false;
+    try {
+      const raw = JSON.stringify(data);
+      storage.setItem(STORAGE_KEY, raw);
+      if (storage.getItem(STORAGE_KEY) !== raw) {
+        issue = 'changed';
+        return false;
+      }
+      pending = null;
+      return true;
+    } catch {
+      issue = 'write';
+      return false;
     }
   };
+  const retryFeed = (today: string) => {
+    const retry = pending;
+    pending = null;
+    if (!retry || retry.today !== today) return null;
+    load();
+    if (issue) return null;
+    if (snapshot !== retry.before) {
+      issue = 'changed';
+      return null;
+    }
+    return save(retry.data) ? retry.fry : null;
+  };
   return {
+    issue: () => issue,
+    retryFeed,
     open() {
-      const data = load();
-      save(data);
-      return toRows(data);
+      return toRows(load());
     },
     feed(today, rng) {
+      if (pending?.today === today) return retryFeed(today);
+      pending = null;
       const data = load();
-      if (dayNumber(today) === null || data.fedDays.includes(today)) return null;
+      if (issue || dayNumber(today) === null || data.fedDays.includes(today)) return null;
       const fedDays = [...data.fedDays, today].sort().slice(-KEEP_FEED_DAYS);
       const withDay: PondSave = { ...data, fedDays };
       const fry = maybeSpawn(withDay, today, rng);
-      save(fry ? { ...withDay, fish: [...withDay.fish, fry] } : withDay);
-      return fry?.id ?? null;
+      const next = fry ? { ...withDay, fish: [...withDay.fish, fry] } : withDay;
+      if (save(next)) return fry?.id ?? null;
+      if (issue === 'write') pending = { before: snapshot, today, data: next, fry: fry?.id ?? null };
+      return null;
     },
     stats(today) {
       const data = load();
@@ -275,8 +318,7 @@ export function createPondStore(storage: KeyValue = browserStorage()): PondStore
         return { ...item, name: cleaned };
       });
       if (!changed) return false;
-      save({ ...data, fish });
-      return true;
+      return save({ ...data, fish });
     },
     recordVisit(today) {
       const todayNum = dayNumber(today);
@@ -297,24 +339,25 @@ export function createPondStore(storage: KeyValue = browserStorage()): PondStore
       const newlyGrown = rows.filter((row) => row.bornOn !== null && row.grownDays >= GROW_DAYS && !notified.has(row.id));
       if (newlyGrown.length === 0) return [];
       for (const row of newlyGrown) notified.add(row.id);
-      save({ ...data, grownNotified: [...notified] });
+      if (!save({ ...data, grownNotified: [...notified] })) return [];
       return newlyGrown.map((row) => row.name);
     },
     exportCode() {
       const data = load();
+      if (issue) return '';
       return `${BACKUP_PREFIX}${encodeUtf8Base64(JSON.stringify(data))}`;
     },
     importCode(code) {
+      load();
+      if (issue) return false;
       const trimmed = code.trim();
       if (!trimmed || trimmed.length > MAX_CODE_LEN) return false;
       try {
         const raw = trimmed.startsWith(BACKUP_PREFIX)
           ? decodeUtf8Base64(trimmed.slice(BACKUP_PREFIX.length))
           : trimmed;
-        const parsed = parseSave(raw);
-        if (!parsed) return false;
-        save(parsed);
-        return true;
+        const parsed = parseSave(raw, true);
+        return parsed !== null && save(parsed);
       } catch {
         return false;
       }

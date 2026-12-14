@@ -23,7 +23,7 @@ import { exportPondPostcard } from './postcard';
 import { readRoster, visibleProfiles, type PondRoster } from './roster';
 import { darkness, rainRipplesDue, seasonOf, type Season } from './sky';
 import { createPondAudio, type PondAudio } from './sound';
-import { cleanName, createPondStore, type PondStore } from './store';
+import { cleanName, createPondStore, type PondStore, type StorageIssue } from './store';
 import { visitOpening, type GreetingBanner } from './visit';
 import { weatherAt, weatherLabel, type PondEnv } from './weather';
 import {
@@ -183,6 +183,9 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
     return visitOpening(pondStore.recordVisit(localDateKey(startDate)), startDate);
   });
 
+  const [storageIssue, setStorageIssue] = useState<StorageIssue | null>(() => pondStore.issue());
+  const retryTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(retryTimer.current), []);
   const reunionDaysRef = useRef(initialVisit.reunionDays);
   const milestoneRef = useRef({ newborn: false, newAdult: false });
   const envRef = useRef<PondEnv>({ windiness: 0, rain: 0 });
@@ -220,7 +223,7 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
     viewRef.current = view;
     const layer = zoomLayerRef.current;
     if (layer) {
-      layer.style.transition = animate ? `transform ${ZOOM_ANIM_MS}ms ease` : 'none';
+      layer.style.transition = animate && !reducedMotion() ? `transform ${ZOOM_ANIM_MS}ms ease` : 'none';
       layer.style.transform = viewTransform(view);
     }
     setZoomed(view.s > 1.01);
@@ -241,11 +244,17 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
     return () => audio?.dispose();
   }, []);
 
+  const tick = useCallback(() => {
+    const time = now();
+    setNowMs(time.getTime());
+    const day = localDateKey(time);
+    setRoster(old => old && dateKey !== day ? readRoster(pondStore, day, reunionDaysRef.current) : old);
+  }, [now, dateKey, pondStore]);
+
   useEffect(() => {
-    const tick = () => setNowMs(now().getTime());
     const id = window.setInterval(tick, SKY_REFRESH_MS);
     return () => window.clearInterval(id);
-  }, [now]);
+  }, [tick]);
 
   // 換日時重讀一次：出門的魚換人、小魚長大；久別重逢時讓魚群往池心迎接並漾起一圈水波。
   useEffect(() => {
@@ -389,7 +398,7 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
       if (document.hidden) {
         stop();
       } else {
-        setNowMs(now().getTime());
+        tick();
         start();
       }
     };
@@ -401,7 +410,7 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('resize', onResize);
     };
-  }, [resize, now, applyView]);
+  }, [resize, tick, applyView]);
 
   const reloadPondFromStore = (dayKey: string) => {
     const store = storeRef.current;
@@ -412,13 +421,24 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
     setRoster(readRoster(store, dayKey, reunionDaysRef.current));
   };
 
-  const feedOnce = () => {
+  const feedOnce = (retryDay?: string) => {
     const store = storeRef.current;
     const today = localDateKey(now());
-    if (!store || fedDayRef.current === today) return;
-    fedDayRef.current = today;
-    const newId = store.feed(today, Math.random);
+    if (!store || fedDayRef.current === today || (retryDay && retryDay !== today)) return;
+    window.clearTimeout(retryTimer.current);
+    const newId = retryDay ? store.retryFeed(today) : store.feed(today, Math.random);
+    const issue = store.issue();
+    setStorageIssue(issue);
+    if (issue) {
+      if (!retryDay && issue === 'write') {
+        retryTimer.current = window.setTimeout(() => feedOnce(today), 2500);
+      }
+      return;
+    }
+    if (!store.stats(today).fedToday) return;
     const grownNames = store.consumeNewlyGrown();
+    if (!store.issue()) fedDayRef.current = today;
+    if (retryDay) setRoster(readRoster(store, today, reunionDaysRef.current));
     if (grownNames.length > 0) {
       milestoneRef.current.newAdult = true;
       setNotice(`${grownNames.join('、')}長成大魚了`);
@@ -453,18 +473,32 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
 
   const renameFish = (id: string, name: string) => {
     const store = storeRef.current;
-    if (!store || !store.renameFish(id, name)) return;
+    if (!store) return false;
+    const ok = store.renameFish(id, name);
+    setStorageIssue(store.issue());
+    if (!ok) return false;
     const cleaned = cleanName(name);
     profilesRef.current = profilesRef.current.map((p) => (p.id === id ? { ...p, name: cleaned } : p));
     setRoster(readRoster(store, localDateKey(now()), reunionDaysRef.current));
+    return true;
   };
 
   const exportBackup = () => storeRef.current?.exportCode() ?? '';
 
   const importBackup = (code: string): boolean => {
     const store = storeRef.current;
-    if (!store || !store.importCode(code)) return false;
+    if (!store) return false;
+    const ok = store.importCode(code);
+    setStorageIssue(store.issue());
+    if (!ok) return false;
+    window.clearTimeout(retryTimer.current);
     fedDayRef.current = null;
+    milestoneRef.current = { newborn: false, newAdult: false };
+    reunionDaysRef.current = 0;
+    rendererRef.current = createKoiRenderer();
+    setNotice(null);
+    setTag(null);
+    setGreeting(null);
     reloadPondFromStore(localDateKey(now()));
     return true;
   };
@@ -730,6 +764,11 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
           {SITE_TITLE}
         </button>
       </h1>
+      {storageIssue && <p className="pp-storage" role="alert">{
+        storageIssue === 'protected' ? '看不懂這份存檔，原紀錄已保留。暫時只開放試玩。'
+        : storageIssue === 'changed' ? '池塘紀錄有變動，請重新整理。'
+        : '這次沒能存下來，請先別關掉池塘。'
+      }</p>}
       {statusOpen && roster && (
         <PondStatus
           meta={`${SEASON_LABELS[season]}・${weatherLabel(env)}`}
@@ -741,6 +780,7 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
           onRename={renameFish}
           exportCode={exportBackup}
           importCode={importBackup}
+          issue={pondStore.issue}
         />
       )}
       {greeting && !notice && (
@@ -750,7 +790,7 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
         </div>
       )}
       {notice && <p className="pp-notice" role="status">{notice}</p>}
-      {!hinted && <p className="pp-hint">點水面撒一點飼料</p>}
+      {!storageIssue && !hinted && <p className="pp-hint">點水面撒一點飼料</p>}
     </main>
   );
 }

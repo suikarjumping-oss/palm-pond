@@ -10,5 +10,7 @@ export function localDateKey(now: Date): string {
 export function dayNumber(key: string): number | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key);
   if (!match) return null;
-  return Math.floor(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])) / 86_400_000);
+  const ms = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  // Date.UTC 會把 2 月 30 日自動推進 3 月，存檔校驗不能放行。
+  return new Date(ms).toISOString().slice(0, 10) === key ? Math.floor(ms / 86_400_000) : null;
 }

@@ -403,3 +403,18 @@
 @media (prefers-reduced-motion: reduce) {
   .pp-greeting, .pp-greeting.is-reunion { animation: none; }
 }
+
+.pp-storage {
+  position: absolute;
+  left: 12px;
+  right: 80px;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  z-index: 5;
+  margin: 0;
+  padding: 8px 10px;
+  pointer-events: none;
+  font: 14px/1.5 var(--font-brand);
+  color: #fff8e9;
+  background: #302c26ee;
+  border-radius: 6px;
+}
