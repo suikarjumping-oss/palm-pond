@@ -9,6 +9,7 @@ const BODY_PROFILE = [
 ] as const;
 const WATER_VEIL = '#1f6f66';
 const GLOW_SPRITE_SIZE = 64;
+const MAX_SWIM_FRAME_MS = 50;
 
 interface Point {
   x: number;
@@ -32,6 +33,8 @@ interface RenderFish {
   contour: Point[];
   patchPoints: Point[];
   phase: number;
+  swimPhase: number;
+  lastSwimAt: number | null;
   width: number;
   height: number;
 }
@@ -153,12 +156,16 @@ function makeMarkings(profile: KoiProfile, rng: () => number): Marking[] {
 function createRenderFish(profile: KoiProfile): RenderFish {
   const seed = typeof profile.markSeed === 'number' ? profile.markSeed >>> 0 : hashId(profile.markSeed ?? profile.id);
   const rng = mulberry32(seed);
+  const markings = makeMarkings(profile, rng);
+  const phase = rng() * Math.PI * 2;
   return {
     spine: pointArray(SEGMENT_COUNT),
-    markings: makeMarkings(profile, rng),
+    markings,
     contour: pointArray(50),
     patchPoints: pointArray(16),
-    phase: rng() * Math.PI * 2,
+    phase,
+    swimPhase: phase,
+    lastSwimAt: null,
     width: 0,
     height: 0,
   };
@@ -178,7 +185,7 @@ function traceSmoothClosedCurve(ctx: CanvasRenderingContext2D, points: Point[], 
   ctx.closePath();
 }
 
-function updateSpine(renderFish: RenderFish, fish: Fish, profile: KoiProfile, w: number, h: number, nowMs: number) {
+function updateSpine(renderFish: RenderFish, fish: Fish, profile: KoiProfile, w: number, h: number, phase: number, speedRatio: number) {
   const depthScale = 0.88 + fish.z * 0.12;
   const length = profile.size * w * depthScale;
   const stepLength = length * 0.037;
@@ -204,8 +211,6 @@ function updateSpine(renderFish: RenderFish, fish: Fish, profile: KoiProfile, w:
   head.x = headX;
   head.y = headY;
   head.angle = heading;
-  const speedRatio = Math.max(0.35, fish.speed / profile.speed);
-  const phase = renderFish.phase + nowMs * 0.001 * (2.5 + speedRatio * 1.7);
   for (let i = 1; i < SEGMENT_COUNT; i++) {
     const previous = renderFish.spine[i - 1];
     const current = renderFish.spine[i];
@@ -402,15 +407,19 @@ function drawFish(
   nowMs: number,
   reducedMotion: boolean,
 ) {
-  updateSpine(renderFish, fish, profile, w, h, nowMs);
+  const speedRatio = Math.max(0.35, fish.speed / profile.speed);
+  // 速度改變只影響下一拍；不能拿新速度重算整段時間，否則開久後一轉彎鰭就跳格。
+  const frameMs = renderFish.lastSwimAt === null ? 0 : Math.min(MAX_SWIM_FRAME_MS, Math.max(0, nowMs - renderFish.lastSwimAt));
+  renderFish.lastSwimAt = nowMs;
+  const phase = (renderFish.swimPhase + frameMs * 0.001 * (2.5 + speedRatio * 1.7)) % (Math.PI * 2);
+  renderFish.swimPhase = phase;
+  updateSpine(renderFish, fish, profile, w, h, phase, speedRatio);
   const depthScale = 0.88 + fish.z * 0.12;
   const length = profile.size * w * depthScale;
   const maxHalfWidth = length * 0.16;
   const count = bodyContour(renderFish, profile, fish, w);
   const darkBody = profile.pattern === 'showa' || profile.pattern === 'utsuri' || profile.body === '#1b1d22';
   const finColor = darkBody ? '#c9ceca' : profile.body;
-  const speedRatio = Math.max(0.35, fish.speed / profile.speed);
-  const phase = renderFish.phase + nowMs * 0.001 * (2.5 + speedRatio * 1.7);
 
   // 深水魚的影子離魚更遠也更淡；雙層描邊取代昂貴 blur。
   const depth = 1 - fish.z;
@@ -585,8 +594,8 @@ function drawReflections(
     const sway = reducedMotion ? 0 : Math.sin(nowMs / 1800 + spot.phase) * w * 0.004;
     const cx = spot.x * w + sway;
     const cy = spot.y * h;
-    const rx = Math.max(3, w * 0.014);
-    const ry = Math.max(10, h * (0.029 + 0.01 * Math.cos(spot.phase)));
+    const rx = Math.max(2, w * 0.008);
+    const ry = Math.max(10, h * 0.045);
     ctx.globalAlpha = 0.6 * dark;
     if (cached.sprite) {
       ctx.drawImage(cached.sprite, cx - rx * 2, cy - ry * 2, rx * 4, ry * 4);
@@ -604,19 +613,12 @@ function drawReflections(
       ctx.fill();
       ctx.restore();
     }
-    // 斷續的水平筆觸。縮短的光接在長光尾端，原地顫動，不像等距刻度。
+    ctx.globalAlpha = 0.45 * dark;
     ctx.fillStyle = cached.shimmerColor;
     for (let k = -2; k <= 2; k++) {
-      const wave = spot.phase + k * 1.8 + (reducedMotion ? 0 : nowMs / 940);
-      const half = rx * (1.9 - Math.abs(k) * 0.5 + 0.58 * Math.cos(wave));
-      const x = cx + Math.sin(wave) * rx;
-      const y = cy + (k * .36 + Math.sin(2 * wave) * .07) * ry;
-      ctx.globalAlpha = (0.64 - Math.abs(k) * .16) * dark;
-      ctx.beginPath();
-      ctx.moveTo(x - half, y);
-      ctx.quadraticCurveTo(x, y - 2.1, x + half, y + 0.3);
-      ctx.quadraticCurveTo(x, y + 1.4, x - half, y);
-      ctx.fill();
+      const half = rx * (2.6 - Math.abs(k) * 0.7);
+      const shift = reducedMotion ? 0 : Math.sin(nowMs / 700 + spot.phase + k * 1.3) * rx;
+      ctx.fillRect(cx - half + shift, cy + k * ry * 0.38, half * 2, 1.2);
     }
   }
   ctx.restore();

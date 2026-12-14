@@ -1,5 +1,5 @@
 /** 池子主畫面。玩法在 engine.ts，存檔在 store.ts，天氣在 weather.ts，天色季節在 sky.ts。 */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent, WheelEvent as ReactWheelEvent } from 'react';
 import {
   createAmbientMotes, stepAmbientMotes, TRAIL_LIFETIME_MS,
@@ -17,7 +17,6 @@ import {
   addFish, initLake, scatter, setPointer, step, welcomeToCenter,
   type Fish, type LakeState,
 } from './engine';
-import { paintGarden } from './garden';
 import { pickPondVerse } from './poems';
 import PondStatus from './PondStatus';
 import { exportPondPostcard } from './postcard';
@@ -34,7 +33,6 @@ import {
 import pondAutumn from '../assets/koi-lake.webp';
 import pondSpring from '../assets/koi-lake-spring.webp';
 import pondSummer from '../assets/koi-lake-summer.webp';
-import waterSilk from '../assets/silk.svg';
 import pondWinter from '../assets/koi-lake-winter.webp';
 import './pond.css';
 
@@ -79,6 +77,14 @@ const TRAIL_INTERVAL_MS = 48;
 const DAILY_GREETING_MS = 4600;
 const REUNION_GREETING_MS = 6000;
 const MAX_DPR = 2;
+
+// 和水面同一組座標，但不要被水面上緣裁掉，追著魚時也不用每幀調整版面。
+function nameTagTransform(fish: {x: number; y: number}, size: {w: number; h: number}) {
+  const x = Math.max(.11, Math.min(.89, fish.x)) * size.w;
+  const y = fish.y * size.h;
+  return `translate(${x}px, ${y}px) translate(-50%, -140%)`;
+}
+
 const DRAG_THRESHOLD_PX = 8;
 const defaultNow = () => new Date();
 
@@ -175,10 +181,8 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
   const lastTossRef = useRef(-Infinity);
   const lastFrameTsRef = useRef<number | null>(null);
   const sizeRef = useRef({ w: 0, h: 0 });
-  const silkRef = useRef<HTMLImageElement | null>(null);
   const nameKey = useRef(0);
   const nameRef = useRef<HTMLSpanElement | null>(null);
-  const gardenRef = useRef<HTMLCanvasElement | null>(null);
   const fedDayRef = useRef<string | null>(null);
   if (rendererRef.current === null) rendererRef.current = createKoiRenderer();
   if (audioRef.current === null) audioRef.current = createPondAudio();
@@ -233,32 +237,6 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
     }
     setZoomed(view.s > 1.01);
   }, []);
-
-  useEffect(() => {
-    // 原畫、暮色、石燈與水紋只在換季／天色改變時合一次。魚和雨滴照原速畫。
-    const bg = bgImgRef.current;
-    const garden = gardenRef.current;
-    const silk = silkRef.current;
-    if (!bg || !garden || !silk) return;
-    // complete 可能早於已排入佇列的 load 事件，兩張圖都到時也只合成一次。
-    let painted = false;
-    const paint = () => {
-      if (painted || !bg.complete || !bg.naturalWidth || !silk.complete || !silk.naturalWidth) return;
-      const ctx = garden.getContext('2d', { alpha: false });
-      if (!ctx) return;
-      paintGarden(ctx, bg, dark, silk);
-      painted = true;
-      garden.parentElement?.classList.add('is-painted');
-    };
-    paint();
-    bg.addEventListener('load', paint);
-    silk.addEventListener('load', paint);
-    return () => {
-      bg.removeEventListener('load', paint);
-      silk.removeEventListener('load', paint);
-      garden.parentElement?.classList.remove('is-painted');
-    };
-  }, [dark, season]);
 
   useEffect(() => {
     darknessRef.current = dark;
@@ -320,6 +298,10 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
     const id = window.setTimeout(() => setGreeting(null), ms);
     return () => window.clearTimeout(id);
   }, [greeting]);
+
+  useLayoutEffect(() => {
+    if (tag && nameRef.current) nameRef.current.style.transform = nameTagTransform(tag, sizeRef.current);
+  }, [tag]);
 
   useEffect(() => {
     if (!tag) return;
@@ -399,8 +381,7 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
       if (label) {
         const tracked = stateRef.current?.fish.find(f => f.id === label.dataset.fish);
         if (tracked) {
-          label.style.left = `${Math.max(.11, Math.min(.89, tracked.x)) * 100}%`;
-          label.style.top = `${Math.max(.1, tracked.y) * 100}%`;
+          label.style.transform = nameTagTransform(tracked, sizeRef.current);
         }
       }
       const rain = envRef.current.rain;
@@ -591,7 +572,6 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
       const result = await exportPondPostcard({
         bgImg,
         pondCanvas,
-        silk: silkRef.current,
         darkness: dark,
         dateLabel,
         weatherText: `${SEASON_LABELS[season]}・${weatherLabel(env)}`,
@@ -813,8 +793,6 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
           <img ref={bgImgRef} className="pp-bg" src={SEASON_BACKGROUNDS[season]} alt="" draggable={false} />
           <div className="pp-night" aria-hidden="true"
             style={{ background: `rgba(${NIGHT_RGB}, 1)`, opacity: dark * NIGHT_MAX_ALPHA }} />
-          <img ref={silkRef} src={waterSilk} alt="" hidden />
-          <canvas ref={gardenRef} width={941} height={1672} className="pp-garden" aria-hidden="true" />
           <div ref={waterRef} className="pp-water" style={water}>
             <canvas role="button" tabIndex={0} onKeyDown={event => {
               if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -826,11 +804,12 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
             }} ref={canvasRef} className="pp-canvas" aria-label="池面，點一下撒飼料"
               onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
               onPointerCancel={onPointerCancelOrLeave} onPointerLeave={onPointerCancelOrLeave} />
-            {tag && (
-              <span key={tag.key} ref={nameRef} data-fish={tag.id} className="pp-name" role="status"
-                style={{ left: `${tag.x * 100}%`, top: `${tag.y * 100}%` }}>{tag.name}</span>
-            )}
           </div>
+          {tag && (
+            <div className="pp-name-layer" style={water}>
+              <span key={tag.key} ref={nameRef} data-fish={tag.id} className="pp-name" role="status">{tag.name}</span>
+            </div>
+          )}
         </div>
       </div>
       <button type="button" className="pp-zoom-button" aria-label={zoomed ? '縮回全景' : '放大'}

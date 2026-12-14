@@ -114,10 +114,10 @@ export default function PondStatus({
         <p className="pp-status-meta">{meta}</p>
         <div className="pp-status-actions">
           <button type="button" className="pp-action-pill" aria-pressed={soundOn} onClick={onToggleSound}>
-            {soundOn ? '水聲開' : '水聲關'}
+            <span className="pp-action-label">{soundOn ? '水聲開' : '水聲關'}</span>
           </button>
           <button type="button" className="pp-action-pill" disabled={postcardBusy} onClick={onPostcard}>
-            {postcardBusy ? '存圖中' : '拍明信片'}
+            <span className="pp-action-label">{postcardBusy ? '存圖中' : '拍明信片'}</span>
           </button>
         </div>
       </div>

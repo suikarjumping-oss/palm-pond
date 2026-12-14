@@ -1,11 +1,9 @@
 /** 將當下池塘底圖、魚群畫布、夜色與禪意題詞合成乾淨的池塘明信片 PNG。 */
-import { paintGarden } from './garden';
-import { SITE_TITLE, WATER_BOUNDS } from './constants';
+import { NIGHT_MAX_ALPHA, NIGHT_RGB, SITE_TITLE, WATER_BOUNDS } from './constants';
 
 export interface PostcardInput {
   bgImg: HTMLImageElement;
   pondCanvas: HTMLCanvasElement;
-  silk?: HTMLImageElement | null;
   darkness: number;
   dateLabel: string;
   weatherText: string;
@@ -23,8 +21,14 @@ export async function exportPondPostcard(input: PostcardInput): Promise<'shared'
   const ctx = card.getContext('2d');
   if (!ctx) return 'failed';
 
-  // 使用與畫面相同的原畫、暮色和燈影。
-  paintGarden(ctx, bgImg, darkness, input.silk);
+  // 1. 季節底圖
+  ctx.drawImage(bgImg, 0, 0, outW, outH);
+
+  // 2. 夜色濾層
+  if (darkness > 0) {
+    ctx.fillStyle = `rgba(${NIGHT_RGB}, ${darkness * NIGHT_MAX_ALPHA})`;
+    ctx.fillRect(0, 0, outW, outH);
+  }
 
   // 3. 湖面與錦鯉畫布
   const wx = (WATER_BOUNDS.left / 100) * outW;

@@ -51,10 +51,16 @@
   display: block;
   touch-action: none;
 }
-.pp-name {
+.pp-name-layer {
   position: absolute;
   z-index: 2;
-  transform: translate(-50%, -140%);
+  pointer-events: none;
+}
+.pp-name {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: max-content;
   padding: 2px 10px;
   border-radius: 999px;
   background: rgba(20, 30, 30, 0.7);
@@ -482,20 +488,9 @@
   margin: 0 auto;
   box-shadow: 0 0 0 1px #4c331b22, 0 0 0 8px #fff8e51a, 0 0 0 9px #6c655233, 0 2px 38px #24231830;
 }
-.pp-garden { display: none; position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.pp-scene.is-painted .pp-garden { display: block; }
-.pp-scene.is-painted .pp-bg, .pp-scene.is-painted .pp-night { display: none; }
-.pp-water { will-change: transform; }
 @media (max-aspect-ratio: 941/1672) {
   .pp-scroll, .pp-scroll.is-night { background: #0f2a2a; }
   .pp-shell { box-shadow: none; }
-}
-.pp-scene::after {
-  content: '';
-  position: absolute;
-  inset: 80% 0 0;
-  pointer-events: none;
-  background: linear-gradient(transparent, #062e2a47);
 }
 .pp-title { top: calc(14px + env(safe-area-inset-top)); right: 11px; }
 .pp-title-button {
@@ -555,7 +550,7 @@
   background: var(--paper);
   color: var(--ink);
   border: 1px solid var(--rule);
-  padding: 15px 16px;
+  padding: 11px 12px;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   box-shadow: 0 12px 42px #1124214d;
@@ -577,6 +572,31 @@
   border-color: var(--seal);
   background: #b2683810;
 }
+/* 紙上小字，不用大圓框；保留手指方便點的高度。狹窄時換整顆，不拆字。 */
+.pp-status-actions { flex-wrap: wrap; column-gap: 8px; row-gap: 0; }
+.pp-status-actions .pp-action-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  padding: 0 3px;
+  border: 0;
+  border-radius: 3px;
+  line-height: 1.2;
+  background: none;
+  color: var(--ink);
+}
+.pp-action-label {
+  display: block;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 2px;
+}
+.pp-status-actions .pp-action-pill[aria-pressed="true"] { color: var(--seal); background: none; }
+.pp-status-actions .pp-action-pill:hover .pp-action-label,
+.pp-status-actions .pp-action-pill[aria-pressed="true"] .pp-action-label { border-color: currentColor; }
+.pp-status-actions .pp-action-pill:focus-visible { outline: 2px solid var(--seal); outline-offset: 0; }
 .pp-status-label {
   color: var(--seal);
   border-bottom: 1px solid var(--rule);
@@ -636,4 +656,8 @@
   .pp-status { padding: 10px; }
   .pp-fish-item, .pp-fish-item:last-child { column-gap: 6px; }
   .pp-hint { letter-spacing: .08em; }
+}
+
+@media (max-width: 360px), (max-height: 500px) {
+  .pp-hint { left: 12px; right: 72px; letter-spacing: .08em; }
 }

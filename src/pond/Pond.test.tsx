@@ -72,6 +72,9 @@ describe('Pond', () => {
     fireEvent.click(portrait);
     expect(screen.queryByLabelText('池塘近況')).toBeNull();
     expect(document.querySelector('.pp-name')).toHaveTextContent(name);
+    const tag = document.querySelector('.pp-name')!;
+    expect(tag.closest('.pp-water')).toBeNull();
+    expect(tag.closest('.pp-name-layer')).not.toBeNull();
     expect(store.stats('2026-11-21').fedToday).toBe(false);
   });
 
