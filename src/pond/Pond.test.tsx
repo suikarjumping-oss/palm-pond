@@ -21,6 +21,8 @@ function tapWater(water: HTMLElement, clientX: number, clientY: number, pointerI
 describe('Pond', () => {
   beforeEach(() => {
     window.localStorage.clear();
+    // 固定初始魚位：100px 的測試畫布上，角落也可能打中魚身。
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     vi.spyOn(HTMLCanvasElement.prototype, 'getBoundingClientRect').mockReturnValue({
       left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, x: 0, y: 0,
