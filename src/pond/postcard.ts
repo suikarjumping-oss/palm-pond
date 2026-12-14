@@ -1,4 +1,4 @@
-/** 將當下池塘底圖、魚群畫布、夜色與禪意題詞合成乾淨的池塘明信片 PNG。 */
+/** 將當下的池景裱成一張獨立的紙卡，不把題詞或介面疊在游魚上。 */
 import { NIGHT_MAX_ALPHA, NIGHT_RGB, SITE_TITLE, WATER_BOUNDS } from './constants';
 
 export interface PostcardInput {
@@ -11,101 +11,119 @@ export interface PostcardInput {
   filename: string;
 }
 
-export async function exportPondPostcard(input: PostcardInput): Promise<'shared' | 'downloaded' | 'failed'> {
-  const { bgImg, pondCanvas, darkness, dateLabel, weatherText, verse, filename } = input;
-  const outW = 941;
-  const outH = 1672;
-  const card = document.createElement('canvas');
-  card.width = outW;
-  card.height = outH;
-  const ctx = card.getContext('2d');
-  if (!ctx) return 'failed';
+const CARD = { width: 1080, height: 1652 };
+const ART = { x: 50, y: 50, width: 820, height: 820 * 1672 / 941 };
+const TYPE = '"Noto Serif TC", "Noto Serif CJK TC", "Songti TC", "PMingLiU", serif';
+type ExportResult = 'shared' | 'downloaded' | 'cancelled' | 'failed';
 
-  // 1. 季節底圖
-  ctx.drawImage(bgImg, 0, 0, outW, outH);
+function verticalText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, advance: number) {
+  [...text].forEach((ch, i) => ctx.fillText(ch, x, y + i * advance));
+}
 
-  // 2. 夜色濾層
-  if (darkness > 0) {
-    ctx.fillStyle = `rgba(${NIGHT_RGB}, ${darkness * NIGHT_MAX_ALPHA})`;
-    ctx.fillRect(0, 0, outW, outH);
+function paintCard(ctx: CanvasRenderingContext2D, input: PostcardInput) {
+  const { bgImg, pondCanvas, darkness, dateLabel, weatherText, verse } = input;
+  const { x, y, width: w, height: h } = ART;
+  const dark = Math.max(0, Math.min(1, darkness));
+  ctx.fillStyle = dark >= 0.5 ? '#eeeadd' : '#f6f0e2';
+  ctx.fillRect(0, 0, CARD.width, CARD.height);
+
+  // 原畫與動態魚影用同一組池面座標；保留完整岸線與池水，不裁圖、不壓字。
+  ctx.drawImage(bgImg, x, y, w, h);
+  if (dark > 0) {
+    ctx.fillStyle = `rgba(${NIGHT_RGB}, ${dark * NIGHT_MAX_ALPHA})`;
+    ctx.fillRect(x, y, w, h);
   }
+  ctx.drawImage(pondCanvas, x + WATER_BOUNDS.left * w / 100, y + WATER_BOUNDS.top * h / 100,
+    WATER_BOUNDS.width * w / 100, WATER_BOUNDS.height * h / 100);
+  ctx.strokeStyle = '#343e3233';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x - .5, y - .5, w + 1, h + 1);
 
-  // 3. 湖面與錦鯉畫布
-  const wx = (WATER_BOUNDS.left / 100) * outW;
-  const wy = (WATER_BOUNDS.top / 100) * outH;
-  const ww = (WATER_BOUNDS.width / 100) * outW;
-  const wh = (WATER_BOUNDS.height / 100) * outH;
-  ctx.drawImage(pondCanvas, wx, wy, ww, wh);
-
-  // 4. 底部淡墨漸層，讓題詞清楚不吃畫面
-  const grad = ctx.createLinearGradient(0, outH * 0.78, 0, outH);
-  grad.addColorStop(0, 'rgba(10, 20, 22, 0)');
-  grad.addColorStop(0.55, 'rgba(10, 20, 22, 0.45)');
-  grad.addColorStop(1, 'rgba(10, 20, 22, 0.78)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, outH * 0.78, outW, outH * 0.22);
-
-  // 5. 右上角直書「半畝塘」印記
-  const fontBrand = '"Noto Serif TC", "Noto Serif CJK TC", "Songti TC", "PMingLiU", serif';
-  // 網路字型是按需下載的；畫進 canvas 前先確定明體到了，否則會退回系統黑體。
-  try {
-    await Promise.all([
-      document.fonts?.load(`500 44px "Noto Serif TC"`, SITE_TITLE),
-      document.fonts?.load(`400 24px "Noto Serif TC"`, verse),
-    ]);
-  } catch {
-    /* 沒網路就用後備字型 */
-  }
-  ctx.save();
-  ctx.fillStyle = 'rgba(246, 239, 220, 0.9)';
-  ctx.shadowColor = 'rgba(10, 18, 30, 0.6)';
-  ctx.shadowBlur = 12;
-  ctx.font = `500 44px ${fontBrand}`;
-  ctx.textAlign = 'center';
+  // 右側題跋從右往左讀；標題與兩行詩之間留出呼吸，不再蓋住魚。
   ctx.textBaseline = 'middle';
-  const chars = [...SITE_TITLE];
-  chars.forEach((ch, idx) => {
-    ctx.fillText(ch, outW - 64, 92 + idx * 58);
-  });
-  ctx.restore();
-
-  // 6. 底部禪味短句與日期天氣
-  ctx.save();
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#f6efdc';
-  ctx.shadowColor = 'rgba(8, 16, 20, 0.75)';
-  ctx.shadowBlur = 10;
-  ctx.font = `500 34px ${fontBrand}`;
-  ctx.fillText(verse, outW / 2, outH - 122);
+  ctx.fillStyle = '#273f35';
+  ctx.font = `500 64px ${TYPE}`;
+  verticalText(ctx, SITE_TITLE, 974, 126, 85);
+  ctx.fillStyle = '#625e4e';
+  const [first, ...rest] = verse.replace(/[。！？]$/u, '').split('，');
+  const lines = rest.length ? [first, rest.join('，')] : [first];
+  const longest = Math.max(1, ...lines.map(line => [...line].length));
+  const advance = Math.min(50, 670 / longest);
+  ctx.font = `400 ${Math.min(38, Math.floor(advance * .82))}px ${TYPE}`;
+  lines.forEach((line, i) => verticalText(ctx, line, lines.length === 1 ? 974 : 1000 - i * 51, 560 + i * 45, advance));
 
-  ctx.fillStyle = 'rgba(246, 239, 220, 0.74)';
-  ctx.font = `400 24px ${fontBrand}`;
-  ctx.fillText(`${dateLabel}・${weatherText}`, outW / 2, outH - 68);
-  ctx.restore();
+  // 一方朱印，兩筆水紋；和題跋同列，不另加標籤或浮水印。
+  ctx.fillStyle = '#a54b39';
+  ctx.fillRect(951, 1407, 46, 46);
+  ctx.strokeStyle = '#f6f0e2';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(956, 1412, 36, 36);
+  ctx.beginPath();
+  ctx.moveTo(961, 1429);
+  ctx.quadraticCurveTo(974, 1417, 987, 1429);
+  ctx.moveTo(961, 1438);
+  ctx.quadraticCurveTo(974, 1426, 987, 1438);
+  ctx.stroke();
 
-  const blob = await new Promise<Blob | null>((resolve) => card.toBlob(resolve, 'image/png'));
+  const footerY = 1577;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#273f35';
+  ctx.font = `500 33px ${TYPE}`;
+  ctx.fillText(dateLabel, x, footerY);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#625e4e';
+  ctx.font = `400 31px ${TYPE}`;
+  ctx.fillText(weatherText, ART.x + ART.width, footerY);
+}
+
+export async function exportPondPostcard(input: PostcardInput): Promise<ExportResult> {
+  const { bgImg, pondCanvas, verse, filename } = input;
+  // 還沒載好原畫時不要存出一張空白卡，也不要等外部字型吃掉點擊授權。
+  if (!bgImg.complete || !bgImg.naturalWidth || !pondCanvas.width || !pondCanvas.height) return 'failed';
+  let blob: Blob | null;
+  try {
+    const card = document.createElement('canvas');
+    card.width = CARD.width;
+    card.height = CARD.height;
+    const ctx = card.getContext('2d');
+    if (!ctx) return 'failed';
+    paintCard(ctx, input);
+    blob = await new Promise<Blob | null>(resolve => card.toBlob(resolve, 'image/png'));
+  } catch {
+    return 'failed';
+  }
   if (!blob) return 'failed';
 
-  // 手機優先使用原生分享面板（可直接存相簿或傳 LINE 群組）
   try {
-    const file = new File([blob], filename, { type: 'image/png' });
-    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function'
-      && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
-      await navigator.share({ files: [file], title: SITE_TITLE, text: verse });
-      return 'shared';
+    if (typeof navigator.share === 'function') {
+      const files = [new File([blob], filename, { type: 'image/png' })];
+      if (!navigator.canShare || navigator.canShare({ files })) {
+        await navigator.share({ files, title: SITE_TITLE, text: verse });
+        return 'shared';
+      }
     }
-  } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') return 'shared';
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') return 'cancelled';
+    // 不支援分享檔案或已失去手勢授權時，回到下載。
   }
 
-  // 退回直接下載
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  return 'downloaded';
+  let url: string | undefined;
+  const link = document.createElement('a');
+  try {
+    url = URL.createObjectURL(blob);
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    return 'downloaded';
+  } catch {
+    return 'failed';
+  } finally {
+    link.remove();
+    if (url) {
+      const savedUrl = url;
+      window.setTimeout(() => URL.revokeObjectURL(savedUrl), 30_000);
+    }
+  }
 }
