@@ -102,6 +102,29 @@ describe('存檔確實落地', () => {
     expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).fish).toEqual([fish]);
   });
 
+  it('真的會換池才確認，取消保留原池和完整輸入', () => {
+    const d = disk(code);
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    render(<Pond store={createPondStore(d)} now={now} />);
+    open();
+    const before = d.raw;
+    const box = screen.getByPlaceholderText('貼上先前備份的紀錄文字');
+    const restore = screen.getByRole('button', { name: '匯入還原' });
+    fireEvent.change(box, { target: { value: 'bad' } });
+    fireEvent.click(restore);
+    expect(ask).not.toHaveBeenCalled();
+    const next = JSON.stringify({ ...pond, fish: [{ ...fish, name: '春茶' }] });
+    fireEvent.change(box, { target: { value: next } });
+    fireEvent.click(restore);
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(d.raw).toBe(before);
+    expect(box).toHaveValue(next);
+    ask.mockReturnValue(true);
+    fireEvent.click(restore);
+    expect(JSON.parse(d.raw!).fish[0].name).toBe('春茶');
+    expect(box).toHaveValue('');
+  });
+
   it('改名失敗保留正在編輯的名字', () => {
     const d = disk(code);
     render(<Pond store={createPondStore(d)} now={now} />);

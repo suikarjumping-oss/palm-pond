@@ -485,10 +485,15 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
 
   const exportBackup = () => storeRef.current?.exportCode() ?? '';
 
-  const importBackup = (code: string): boolean => {
+  const importBackup = (code: string): boolean | null => {
     const store = storeRef.current;
     if (!store) return false;
-    const ok = store.importCode(code);
+    let cancelled = false;
+    const ok = store.importCode(code, () => {
+      cancelled = !window.confirm('還原會取代這台裝置上的魚、名字和餵食紀錄。確定要換成備份的池塘嗎？');
+      return !cancelled;
+    });
+    if (cancelled) return null;
     setStorageIssue(store.issue());
     if (!ok) return false;
     window.clearTimeout(retryTimer.current);

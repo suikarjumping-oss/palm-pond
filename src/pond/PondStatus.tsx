@@ -16,7 +16,7 @@ interface Props {
   issue: () => StorageIssue | null;
   exportCode: () => string;
   /** 匯入成功回傳 true。 */
-  importCode: (code: string) => boolean;
+  importCode: (code: string) => boolean | null;
 }
 
 export default function PondStatus({
@@ -25,6 +25,7 @@ export default function PondStatus({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
   const [backupInput, setBackupInput] = useState('');
+  const [manualCopy, setManualCopy] = useState('');
   const [backupMsg, setBackupMsg] = useState<string | null>(null);
 
   const startRename = (fish: RosterFish) => {
@@ -38,6 +39,7 @@ export default function PondStatus({
   };
 
   const handleCopyBackup = async () => {
+    setManualCopy('');
     const code = exportCode();
     if (!code) {
       setBackupMsg('無法完整讀取這座池塘，沒有複製。');
@@ -47,14 +49,18 @@ export default function PondStatus({
       await navigator.clipboard.writeText(code);
       setBackupMsg('已複製池塘紀錄，換手機貼上即可還原');
     } catch {
-      setBackupInput(code);
+      setManualCopy(code);
       setBackupMsg('請全選複製下方紀錄文字保存');
     }
   };
 
   const handleImportBackup = () => {
-    if (importCode(backupInput)) {
+    const outcome = importCode(backupInput);
+    if (outcome === null) {
+      setBackupMsg('已取消，原本的池塘沒有更動。');
+    } else if (outcome) {
       setBackupInput('');
+      setManualCopy('');
       setBackupMsg('已還原池塘紀錄');
     } else if (issue()) {
       setBackupMsg('未還原。請保留備份碼，稍後再試。');
@@ -128,7 +134,10 @@ export default function PondStatus({
         <summary>換機備份與還原</summary>
         <div className="pp-backup-body">
           <button type="button" className="pp-action-pill" onClick={handleCopyBackup}>複製池塘紀錄</button>
+          {manualCopy && <textarea className="pp-backup-input" rows={2} readOnly
+            aria-label="可複製的本機紀錄" onFocus={event => event.target.select()} value={manualCopy} />}
           <textarea
+            aria-label="要還原的備份碼"
             className="pp-backup-input"
             rows={2}
             placeholder="貼上先前備份的紀錄文字"

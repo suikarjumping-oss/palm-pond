@@ -225,7 +225,7 @@ export interface PondStore {
   /** 匯出純文字換機備份碼（不需帳號、不連網）。 */
   exportCode(): string;
   /** 匯入換機備份碼，格式正確才覆蓋存檔。 */
-  importCode(code: string): boolean;
+  importCode(code: string, confirmReplace?: () => boolean): boolean;
 }
 
 export function createPondStore(storage: KeyValue = browserStorage()): PondStore {
@@ -347,8 +347,8 @@ export function createPondStore(storage: KeyValue = browserStorage()): PondStore
       if (issue) return '';
       return `${BACKUP_PREFIX}${encodeUtf8Base64(JSON.stringify(data))}`;
     },
-    importCode(code) {
-      load();
+    importCode(code, confirmReplace) {
+      const existing = load();
       if (issue) return false;
       const trimmed = code.trim();
       if (!trimmed || trimmed.length > MAX_CODE_LEN) return false;
@@ -357,7 +357,18 @@ export function createPondStore(storage: KeyValue = browserStorage()): PondStore
           ? decodeUtf8Base64(trimmed.slice(BACKUP_PREFIX.length))
           : trimmed;
         const parsed = parseSave(raw, true);
-        return parsed !== null && save(parsed);
+        if (!parsed) return false;
+        // 單純看過預設池不需要多按一次。命名、養成、餵食紀錄才算已建立的池。
+        const same = (a: PondSave, b: PondSave) => JSON.stringify([a.fish, a.fedDays, a.grownNotified ?? []])
+          === JSON.stringify([b.fish, b.fedDays, b.grownNotified ?? []]);
+        if (confirmReplace && !same(existing, freshSave()) && !same(existing, parsed)) {
+          if (!confirmReplace()) return false;
+          if (storage.getItem(STORAGE_KEY) !== snapshot) {
+            issue = 'changed';
+            return false;
+          }
+        }
+        return save(parsed);
       } catch {
         return false;
       }
