@@ -7,6 +7,7 @@ import {
 import type { PondStats, PondStore } from './store';
 
 export interface RosterFish {
+  profile: KoiProfile;
   id: string;
   name: string;
   variety: string;
@@ -39,6 +40,7 @@ export function readRoster(store: PondStore, dayKey: string, reunionDays: number
   const profileById = new Map(profilesFromRows(rows).map((p) => [p.id, p]));
   const away = awayIdsToday(rows, dayKey);
   const toItem = (row: FishRow): RosterFish => ({
+    profile: profileById.get(row.id)!,
     id: row.id,
     name: row.name,
     variety: patternLabel(row.pattern),

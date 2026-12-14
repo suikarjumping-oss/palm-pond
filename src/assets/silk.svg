@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="941" height="1672" viewBox="0 0 941 1672">
+  <defs>
+    <linearGradient id="shade" x1=".3" x2=".55" y1=".38" y2=".86">
+      <stop stop-color="#042523" stop-opacity="0"/><stop offset="1" stop-color="#002623" stop-opacity=".22"/>
+    </linearGradient>
+    <radialGradient id="sun">
+      <stop stop-color="#fffbdc" stop-opacity=".12"/><stop offset="1" stop-color="#fffbdc" stop-opacity="0"/>
+    </radialGradient>
+    <path id="thread" d="M0 0 Q21 -2 42 0T89 1 Q65 3 43 1T0 0m59 -4q20 -1 32 1q-8 1 -32 -1M-20 5q8 2 21 1L-4 5Z"/>
+    <g id="silk" fill="#e0edcb">
+      <use href="#thread" transform="translate(39 6) scale(.7)" opacity=".3"/>
+      <use href="#thread" transform="translate(20 14)" opacity=".24"/>
+      <use href="#thread" transform="translate(32 23) scale(.4)" opacity=".56"/>
+      <use href="#thread" transform="translate(22 26) scale(.6)" opacity=".27"/>
+      <use href="#thread" transform="translate(-25 35) scale(1.5)" opacity=".18"/>
+      <use href="#thread" transform="translate(102 49) scale(.34)" opacity=".26"/>
+      <use href="#thread" transform="translate(11 62) scale(.73)" opacity=".32"/>
+      <use href="#thread" transform="translate(-26 72) scale(1.3)" opacity=".14"/>
+      <use href="#thread" transform="translate(46 91) scale(.7)" opacity=".19"/>
+    </g>
+  </defs>
+  <path fill="url(#shade)" d="M0 0H941V1672H0Z"/>
+  <ellipse cx="480" cy="687" rx="362" ry="179" fill="url(#sun)" transform="rotate(-16 480 687)"/>
+  <use href="#silk" transform="translate(478 494) scale(.85 .8)" opacity=".95"/>
+  <use href="#silk" transform="translate(316 612) scale(1.62 .95)" opacity=".55"/>
+  <use href="#silk" transform="translate(600 556) scale(.67 .9)" opacity=".45"/>
+  <use href="#silk" transform="translate(125 746) scale(1.6 1.25)" opacity=".42"/>
+  <use href="#silk" transform="translate(711 969) scale(1.1 .96)" opacity=".31"/>
+  <use href="#silk" transform="translate(90 1326) scale(2 1.24)" opacity=".17"/>
+</svg>

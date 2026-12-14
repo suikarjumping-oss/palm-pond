@@ -585,8 +585,8 @@ function drawReflections(
     const sway = reducedMotion ? 0 : Math.sin(nowMs / 1800 + spot.phase) * w * 0.004;
     const cx = spot.x * w + sway;
     const cy = spot.y * h;
-    const rx = Math.max(2, w * 0.008);
-    const ry = Math.max(10, h * 0.045);
+    const rx = Math.max(3, w * 0.014);
+    const ry = Math.max(10, h * (0.029 + 0.01 * Math.cos(spot.phase)));
     ctx.globalAlpha = 0.6 * dark;
     if (cached.sprite) {
       ctx.drawImage(cached.sprite, cx - rx * 2, cy - ry * 2, rx * 4, ry * 4);
@@ -604,12 +604,19 @@ function drawReflections(
       ctx.fill();
       ctx.restore();
     }
-    ctx.globalAlpha = 0.45 * dark;
+    // 斷續的水平筆觸。縮短的光接在長光尾端，原地顫動，不像等距刻度。
     ctx.fillStyle = cached.shimmerColor;
     for (let k = -2; k <= 2; k++) {
-      const half = rx * (2.6 - Math.abs(k) * 0.7);
-      const shift = reducedMotion ? 0 : Math.sin(nowMs / 700 + spot.phase + k * 1.3) * rx;
-      ctx.fillRect(cx - half + shift, cy + k * ry * 0.38, half * 2, 1.2);
+      const wave = spot.phase + k * 1.8 + (reducedMotion ? 0 : nowMs / 940);
+      const half = rx * (1.9 - Math.abs(k) * 0.5 + 0.58 * Math.cos(wave));
+      const x = cx + Math.sin(wave) * rx;
+      const y = cy + (k * .36 + Math.sin(2 * wave) * .07) * ry;
+      ctx.globalAlpha = (0.64 - Math.abs(k) * .16) * dark;
+      ctx.beginPath();
+      ctx.moveTo(x - half, y);
+      ctx.quadraticCurveTo(x, y - 2.1, x + half, y + 0.3);
+      ctx.quadraticCurveTo(x, y + 1.4, x - half, y);
+      ctx.fill();
     }
   }
   ctx.restore();

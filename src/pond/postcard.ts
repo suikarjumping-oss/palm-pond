@@ -1,9 +1,11 @@
 /** 將當下池塘底圖、魚群畫布、夜色與禪意題詞合成乾淨的池塘明信片 PNG。 */
+import { lightLantern } from './lantern';
 import { NIGHT_MAX_ALPHA, NIGHT_RGB, SITE_TITLE, WATER_BOUNDS } from './constants';
 
 export interface PostcardInput {
   bgImg: HTMLImageElement;
   pondCanvas: HTMLCanvasElement;
+  silk?: HTMLImageElement | null;
   darkness: number;
   dateLabel: string;
   weatherText: string;
@@ -28,6 +30,13 @@ export async function exportPondPostcard(input: PostcardInput): Promise<'shared'
   if (darkness > 0) {
     ctx.fillStyle = `rgba(${NIGHT_RGB}, ${darkness * NIGHT_MAX_ALPHA})`;
     ctx.fillRect(0, 0, outW, outH);
+    lightLantern(ctx, darkness);
+  }
+
+  if (input.silk?.complete && input.silk.naturalWidth > 0) {
+    ctx.globalAlpha = 1 - .78 * darkness;
+    ctx.drawImage(input.silk, 0, 0, outW, outH);
+    ctx.globalAlpha = 1;
   }
 
   // 3. 湖面與錦鯉畫布
@@ -46,7 +55,7 @@ export async function exportPondPostcard(input: PostcardInput): Promise<'shared'
   ctx.fillRect(0, outH * 0.78, outW, outH * 0.22);
 
   // 5. 右上角直書「半畝塘」印記
-  const fontBrand = '"Noto Serif TC", "Songti TC", "PMingLiU", serif';
+  const fontBrand = '"Noto Serif TC", "Noto Serif CJK TC", "Songti TC", "PMingLiU", serif';
   // 網路字型是按需下載的；畫進 canvas 前先確定明體到了，否則會退回系統黑體。
   try {
     await Promise.all([

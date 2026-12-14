@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="wash" x2="0" y2="1">
+      <stop stop-color="#647f73" stop-opacity=".6"/><stop offset="1" stop-color="#7f9988" stop-opacity=".06"/>
+    </linearGradient>
+    <linearGradient id="bank" x2="0" y2="1">
+      <stop stop-color="#31584e" stop-opacity=".8"/><stop offset="1" stop-color="#526d59" stop-opacity=".3"/>
+    </linearGradient>
+    <path id="leaf" d="M0 0 Q-17 8 -31 -2Q-15 -3 -5 -7Q-24 -18 -31 -36Q-16 -29 -6 -16L-5 -33 3 -26 11 -54Q16 -37 10 -17L26 -27 24 -16 45 -19Q24 -4 11 -5L29 10Q11 6 4 1L-4 19Z"/>
+    <g id="twig">
+      <path d="M0 -2Q33 1 79 35Q46 13 0 1Z"/>
+      <use href="#leaf" transform="translate(47 20) rotate(29) scale(.63)"/>
+      <use href="#leaf" transform="translate(81 36) rotate(126) scale(.67)"/>
+      <use href="#leaf" transform="translate(63 25) rotate(180) scale(.56)"/>
+    </g>
+    <g id="pine">
+      <path d="M-1 1 1 -70 2 0M0 -77Q-9 -54 -14 -55L-8 -55 -17 -48 -4 -51 -13 -40 -8 -41 -22 -32 -12 -34 -26 -27 -18 -27 -30 -16 -9 -22 -4 -15 0 -20 13 -18 9 -21 27 -19 14 -29 19 -29 9 -38 14 -37 7 -43 15 -43 5 -54 9 -54Z"/>
+    </g>
+  </defs>
+  <g fill="#5c7663" opacity=".28">
+    <path d="M-10 42Q115 98 199 78Q249 69 309 109Q223 81 175 95Q73 110 -10 65ZM112 94Q146 143 252 155Q164 157 127 130L177 204Q120 149 99 96Z"/>
+    <use href="#twig" transform="translate(35 70) rotate(51) scale(1.6)"/>
+    <use href="#twig" transform="translate(60 66) rotate(-68) scale(1.14)"/>
+    <use href="#twig" transform="translate(138 143) rotate(29) scale(1.32)"/>
+    <use href="#twig" transform="translate(199 85) rotate(-85) scale(1.3)"/>
+    <use href="#twig" transform="translate(214 149) rotate(-37) scale(.86)"/>
+    <use href="#twig" transform="translate(263 96) rotate(-6) scale(1.11)"/>
+    <use href="#twig" transform="translate(11 65) rotate(76) scale(2.3)"/>
+  </g>
+  <path fill="url(#wash)" opacity=".6" d="M0 618Q94 589 129 603L179 592 190 595 233 571Q263 575 282 561L333 562 392 591 459 597Q481 626 543 615L850 764 1050 671 1223 584 1284 568 1310 573Q1332 546 1372 538L1400 523 1450 540Q1480 548 1500 547L1520 570 1600 552V741H0Z"/>
+  <path fill="url(#wash)" d="M0 591Q87 571 113 625L201 648Q247 679 315 657L338 659 343 653 402 641 450 648 650 692 1050 704 1280 666 1340 644 1411 641 1432 630Q1460 641 1530 599L1600 587V787H0Z"/>
+  <path fill="url(#bank)" opacity=".75" d="M0 681 23 677 31 688 53 684 130 709 183 720 195 717 238 730 309 729 363 741 412 740 452 749H0ZM1600 637Q1541 639 1497 688L1470 689 1452 705 1409 716 1363 718 1323 729 1262 734 1249 740H1600Z"/>
+  <g fill="#405d50" opacity=".58">
+    <use href="#pine" transform="translate(21 691) scale(.82 1.22)"/><use href="#pine" transform="translate(52 691) scale(.57 .87)"/><use href="#pine" transform="translate(77 704) scale(.72 1.05)"/><use href="#pine" transform="translate(110 708) scale(.37 .68)"/><use href="#pine" transform="translate(131 720) scale(.62 .74)"/><use href="#pine" transform="translate(194 726) scale(.38 .49)"/>
+    <use href="#pine" transform="translate(1571 658) scale(.95 1.3)"/><use href="#pine" transform="translate(1534 675) scale(.68 .87)"/><use href="#pine" transform="translate(1505 698) scale(.84 1.27)"/><use href="#pine" transform="translate(1486 698) scale(.52 .65)"/><use href="#pine" transform="translate(1410 721) scale(.39 .57)"/>
+  </g>
+  <g fill="none" stroke="#416756" stroke-width="1" opacity=".6">
+    <path d="M-10 756 293 757M117 765H374M70 778H179M303 771H505M101 796H203M1547 753H1301M1470 764H1633M1322 779H1485M1565 811H1388M1302 780H1253"/>
+    <path d="M1313 432q10 1 13 6 4 -9 14 -11m10 28q7 0 11 4 4 -6 10 -7m26 -42q4 -1 8 2 2 -5 8 -6" stroke-width="2"/>
+  </g>
+</svg>

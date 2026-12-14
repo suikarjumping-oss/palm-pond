@@ -1,5 +1,5 @@
 :root {
-  --font-brand: "Noto Serif TC", "Songti TC", "PMingLiU", serif;
+  --font-brand: "Noto Serif TC", "Noto Serif CJK TC", "Songti TC", "PMingLiU", serif;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }

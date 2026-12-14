@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import type { StorageIssue } from './store';
 import type { FormEvent } from 'react';
+import Portrait from './Portrait';
 import type { PondRoster, RosterFish } from './roster';
 
 interface Props {
@@ -12,6 +13,7 @@ interface Props {
   onToggleSound: () => void;
   postcardBusy: boolean;
   onPostcard: () => void;
+  onFind: (id: string) => void;
   onRename: (id: string, name: string) => boolean;
   issue: () => StorageIssue | null;
   exportCode: () => string;
@@ -20,7 +22,7 @@ interface Props {
 }
 
 export default function PondStatus({
-  meta, roster, soundOn, onToggleSound, postcardBusy, onPostcard, onRename, exportCode, importCode, issue,
+  meta, roster, soundOn, onToggleSound, postcardBusy, onPostcard, onFind, onRename, exportCode, importCode, issue,
 }: Props) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
@@ -69,33 +71,40 @@ export default function PondStatus({
     }
   };
 
-  const renderFishRow = (fish: RosterFish) => (
+  const renderFishRow = (fish: RosterFish, home: boolean) => (
     <li key={fish.id} className="pp-fish-item">
-      {editingId === fish.id ? (
-        <form className="pp-rename-form" onSubmit={submitRename}>
-          <input
-            type="text"
-            className="pp-rename-input"
-            value={draftName}
-            maxLength={48}
-            autoFocus
-            aria-label="新名字"
-            onChange={(e) => setDraftName(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Escape') setEditingId(null); }}
-          />
-          <button type="submit" className="pp-mini-btn">存</button>
-          <button type="button" className="pp-mini-btn" onClick={() => setEditingId(null)}>取消</button>
-        </form>
-      ) : (
-        <div className="pp-fish-head">
-          <button type="button" className="pp-fish-name" onClick={() => startRename(fish)} title="點一下改名">
-            {fish.name}
-          </button>
-          <span className="pp-fish-tag">{fish.variety}</span>
-          {fish.bornOn && <span className="pp-fish-stage">{fish.stage.label}</span>}
-        </div>
-      )}
-      <p className="pp-fish-note">{fish.personality}</p>
+      {home ? (
+        <button type="button" className="pp-find" aria-label={`在水面找${fish.name}`} onClick={() => onFind(fish.id)}>
+          <Portrait profile={fish.profile} />
+        </button>
+      ) : <Portrait profile={fish.profile} />}
+      <div>
+        {editingId === fish.id ? (
+          <form className="pp-rename-form" onSubmit={submitRename}>
+            <input
+              type="text"
+              className="pp-rename-input"
+              value={draftName}
+              maxLength={48}
+              autoFocus
+              aria-label="新名字"
+              onChange={(e) => setDraftName(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Escape') setEditingId(null); }}
+            />
+            <button type="submit" className="pp-mini-btn">存</button>
+            <button type="button" className="pp-mini-btn" onClick={() => setEditingId(null)}>取消</button>
+          </form>
+        ) : (
+          <div className="pp-fish-head">
+            <button type="button" className="pp-fish-name" onClick={() => startRename(fish)} title="點一下改名">
+              {fish.name}
+            </button>
+            <span className="pp-fish-tag">{fish.variety}</span>
+            {fish.bornOn && <span className="pp-fish-stage">{fish.stage.label}</span>}
+          </div>
+        )}
+        <p className="pp-fish-note">{fish.personality}</p>
+      </div>
     </li>
   );
 
@@ -116,13 +125,13 @@ export default function PondStatus({
         <p className="pp-status-reunion">好久沒來，大家都在池裡等你。</p>
       )}
       <div className="pp-status-section">
-        <p className="pp-status-label">在家（{roster.home.length} 隻，點名字可改名）</p>
-        <ul className="pp-fish-list">{roster.home.map(renderFishRow)}</ul>
+        <p className="pp-status-label">在家（{roster.home.length} 隻）・點魚找牠，點名字改名</p>
+        <ul className="pp-fish-list">{roster.home.map(fish => renderFishRow(fish, true))}</ul>
       </div>
       <div className="pp-status-section">
         <p className="pp-status-label">出門中</p>
         {roster.away.length > 0 ? (
-          <ul className="pp-fish-list">{roster.away.map(renderFishRow)}</ul>
+          <ul className="pp-fish-list">{roster.away.map(fish => renderFishRow(fish, false))}</ul>
         ) : (
           <p className="pp-fish-note">今天大家都在</p>
         )}

@@ -17,6 +17,7 @@ import {
   addFish, initLake, scatter, setPointer, step, welcomeToCenter,
   type Fish, type LakeState,
 } from './engine';
+import { lightLantern } from './lantern';
 import { pickPondVerse } from './poems';
 import PondStatus from './PondStatus';
 import { exportPondPostcard } from './postcard';
@@ -33,6 +34,7 @@ import {
 import pondAutumn from '../assets/koi-lake.webp';
 import pondSpring from '../assets/koi-lake-spring.webp';
 import pondSummer from '../assets/koi-lake-summer.webp';
+import waterSilk from '../assets/silk.svg';
 import pondWinter from '../assets/koi-lake-winter.webp';
 import './pond.css';
 
@@ -173,7 +175,10 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
   const lastTossRef = useRef(-Infinity);
   const lastFrameTsRef = useRef<number | null>(null);
   const sizeRef = useRef({ w: 0, h: 0 });
+  const silkRef = useRef<HTMLImageElement | null>(null);
   const nameKey = useRef(0);
+  const nameRef = useRef<HTMLSpanElement | null>(null);
+  const lanternRef = useRef<HTMLCanvasElement | null>(null);
   const fedDayRef = useRef<string | null>(null);
   if (rendererRef.current === null) rendererRef.current = createKoiRenderer();
   if (audioRef.current === null) audioRef.current = createPondAudio();
@@ -230,10 +235,18 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
   }, []);
 
   useEffect(() => {
+    const lamp = lanternRef.current?.getContext('2d');
+    if (lamp) {
+      lamp.clearRect(0, 0, 941, 414);
+      lightLantern(lamp, dark);
+    }
     darknessRef.current = dark;
+  }, [dark]);
+
+  useEffect(() => {
     envRef.current = env;
     audioRef.current?.setRain(env.rain);
-  }, [dark, env]);
+  }, [env]);
 
   useEffect(() => {
     ambientRef.current = createAmbientMotes(season, isNight ? 1 : 0, Math.random);
@@ -244,12 +257,20 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
     return () => audio?.dispose();
   }, []);
 
+  const lastDay = useRef(dateKey);
   const tick = useCallback(() => {
     const time = now();
     setNowMs(time.getTime());
     const day = localDateKey(time);
-    setRoster(old => old && dateKey !== day ? readRoster(pondStore, day, reunionDaysRef.current) : old);
-  }, [now, dateKey, pondStore]);
+    if (lastDay.current !== day) {
+      lastDay.current = day;
+      const fresh = readRoster(pondStore, day, 0);
+      setRoster(old => old && fresh);
+      setTag(null);
+      reunionDaysRef.current = 0;
+      milestoneRef.current = { newborn: false, newAdult: false };
+    }
+  }, [now, pondStore]);
 
   useEffect(() => {
     const id = window.setInterval(tick, SKY_REFRESH_MS);
@@ -265,7 +286,8 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
     const lake = initLake(visible, Math.random);
     if (reunionDaysRef.current > 0) {
       stateRef.current = welcomeToCenter(lake, Math.random);
-      ripplesRef.current.push({ x: 0.5, y: 0.48, at: performance.now() });
+      const ripple = window.requestAnimationFrame(at => ripplesRef.current.push({ x: 0.5, y: 0.48, at }));
+      return () => window.cancelAnimationFrame(ripple);
     } else {
       stateRef.current = lake;
     }
@@ -351,6 +373,15 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
         }
         stateRef.current = next;
       }
+      // 只在名牌浮現的兩秒間追蹤魚，不把動畫逐幀送進 React。
+      const label = nameRef.current;
+      if (label) {
+        const tracked = stateRef.current?.fish.find(f => f.id === label.dataset.fish);
+        if (tracked) {
+          label.style.left = `${Math.max(.11, Math.min(.89, tracked.x)) * 100}%`;
+          label.style.top = `${Math.max(.1, tracked.y) * 100}%`;
+        }
+      }
       const rain = envRef.current.rain;
       if (rain > 0 && dt > 0) {
         const drops = rainRipplesDue(rain, dt, Math.random, reduceMotion);
@@ -435,7 +466,7 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
       }
       return;
     }
-    if (!store.stats(today).fedToday) return;
+    if (retryDay && !store.stats(today).fedToday) return;
     const grownNames = store.consumeNewlyGrown();
     if (!store.issue()) fedDayRef.current = today;
     if (retryDay) setRoster(readRoster(store, today, reunionDaysRef.current));
@@ -462,6 +493,16 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
     const store = storeRef.current;
     if (store) setRoster(readRoster(store, localDateKey(now()), reunionDaysRef.current));
     setStatusOpen(true);
+  };
+
+  const findFish = (id: string) => {
+    const fish = stateRef.current?.fish.find(item => item.id === id);
+    const profile = profilesRef.current.find(item => item.id === id);
+    if (!fish || !profile) return;
+    setStatusOpen(false);
+    canvasRef.current?.focus({ preventScroll: true });
+    if (viewRef.current.s > 1.01) applyView(IDENTITY, true);
+    setTag({ id, name: profile.name, x: fish.x, y: fish.y, key: ++nameKey.current });
   };
 
   const toggleSound = () => {
@@ -529,6 +570,7 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
       const result = await exportPondPostcard({
         bgImg,
         pondCanvas,
+        silk: silkRef.current,
         darkness: dark,
         dateLabel,
         weatherText: `${SEASON_LABELS[season]}・${weatherLabel(env)}`,
@@ -735,7 +777,13 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
     width: `${WATER_BOUNDS.width}%`, height: `${WATER_BOUNDS.height}%`,
   };
 
+  const verse = pickPondVerse({ season, env, darkness: dark, seed: current.getDate() + current.getHours() });
   return (
+    <div className={`pp-scroll${isNight ? ' is-night' : ''}`}>
+    <div className="pp-margin" aria-hidden="true">
+      <div className="pp-verse">{verse.replace('。', '').split('，').map(line => <span key={line}>{line}</span>)}</div>
+      <span className="pp-date">{SEASON_LABELS[season]}・{weatherLabel(env)}</span>
+    </div>
     <main ref={shellRef} className={`pp-shell${zoomed ? ' is-zoomed' : ''}`}
       onPointerDownCapture={onShellPointerDown} onPointerMoveCapture={onShellPointerMove}
       onPointerUpCapture={onShellPointerEnd} onPointerCancelCapture={onShellPointerEnd} onWheel={onWheel}>
@@ -744,12 +792,22 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
           <img ref={bgImgRef} className="pp-bg" src={SEASON_BACKGROUNDS[season]} alt="" draggable={false} />
           <div className="pp-night" aria-hidden="true"
             style={{ background: `rgba(${NIGHT_RGB}, 1)`, opacity: dark * NIGHT_MAX_ALPHA }} />
+          {dark > 0 && <canvas ref={lanternRef} width={941} height={414} className="pp-lamp" aria-hidden="true" />}
+          <img ref={silkRef} src={waterSilk} className="pp-silk" alt="" draggable={false}
+            style={{ opacity: 1 - 0.78 * dark }} />
           <div ref={waterRef} className="pp-water" style={water}>
-            <canvas ref={canvasRef} className="pp-canvas" aria-label="池面，點一下撒飼料"
+            <canvas role="button" tabIndex={0} onKeyDown={event => {
+              if (event.key !== 'Enter' && event.key !== ' ') return;
+              event.preventDefault();
+              if (event.repeat) return;
+              if (statusOpen) { setStatusOpen(false); return; }
+              commitTap({ pointerId: 0, clientX: 0, clientY: 0, x: 0.5, y: 0.5,
+                width: 0, height: 0, hasBox: false, moved: false });
+            }} ref={canvasRef} className="pp-canvas" aria-label="池面，點一下撒飼料"
               onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
               onPointerCancel={onPointerCancelOrLeave} onPointerLeave={onPointerCancelOrLeave} />
             {tag && (
-              <span key={tag.key} className="pp-name" role="status"
+              <span key={tag.key} ref={nameRef} data-fish={tag.id} className="pp-name" role="status"
                 style={{ left: `${tag.x * 100}%`, top: `${tag.y * 100}%` }}>{tag.name}</span>
             )}
           </div>
@@ -767,6 +825,11 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
         <button type="button" className="pp-title-button" aria-expanded={statusOpen}
           aria-controls="pp-pond-status" onClick={toggleStatus}>
           {SITE_TITLE}
+          <svg viewBox="0 0 28 28" aria-hidden="true" className="pp-seal">
+            <path fill="currentColor" d="M1.8 2 26 1.5l.4 24.2-24.7.5z"/>
+            <path d="M4 4.5 23.8 4 24 23.7l-20 .3zM6.5 18.5c3 0 5.3-1.2 7.4-3.6q3.5 4.2 7.5 3.6M6.5 21q3.5.4 7.4-2.3 4 2.7 7.6 2.3M9 14Q13 6 18 8c1 .5.8 3.5-3 4.4l-5 1.2-3-3.7.1 5.1Z" fill="none" stroke="#f9efdb" strokeWidth="1.2" />
+            <circle cx="16.9" cy="9.5" r=".8" fill="#f9efdb"/>
+          </svg>
         </button>
       </h1>
       {storageIssue && <p className="pp-storage" role="alert">{
@@ -782,6 +845,7 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
           onToggleSound={toggleSound}
           postcardBusy={postcardBusy}
           onPostcard={handlePostcard}
+          onFind={findFish}
           onRename={renameFish}
           exportCode={exportBackup}
           importCode={importBackup}
@@ -797,5 +861,6 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
       {notice && <p className="pp-notice" role="status">{notice}</p>}
       {!storageIssue && !hinted && <p className="pp-hint">點水面撒一點飼料</p>}
     </main>
+    </div>
   );
 }

@@ -44,6 +44,37 @@ describe('Pond', () => {
     expect(feed.mock.calls[0][0]).toBe('2026-11-21');
   });
 
+  it('同一個角落若剛好有魚，只顯示牠的名字、不餵食', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const store = memoryStore();
+    render(<Pond store={store} now={NOW} />);
+    tapWater(screen.getByLabelText('池面，點一下撒飼料'), 2, 2);
+    expect(document.querySelector('.pp-name')).toBeInTheDocument();
+    expect(store.stats('2026-11-21').fedToday).toBe(false);
+  });
+
+  it('鍵盤餵食不需觸控，連按的重複事件不會多餵', () => {
+    const store = memoryStore();
+    render(<Pond store={store} now={NOW} />);
+    const lake = screen.getByRole('button', { name: '池面，點一下撒飼料' });
+    fireEvent.keyDown(lake, { key: ' ', repeat: true });
+    expect(store.stats('2026-11-21').fedToday).toBe(false);
+    fireEvent.keyDown(lake, { key: 'Enter' });
+    expect(store.stats('2026-11-21').fedToday).toBe(true);
+  });
+
+  it('點在家魚肖像會找到該魚，既不改名也不撒飼料', () => {
+    const store = memoryStore();
+    render(<Pond store={store} now={NOW} />);
+    fireEvent.click(screen.getByRole('button', { name: SITE_TITLE }));
+    const portrait = screen.getAllByRole('button', { name: /^在水面找/ })[0];
+    const name = portrait.getAttribute('aria-label')!.replace('在水面找', '');
+    fireEvent.click(portrait);
+    expect(screen.queryByLabelText('池塘近況')).toBeNull();
+    expect(document.querySelector('.pp-name')).toHaveTextContent(name);
+    expect(store.stats('2026-11-21').fedToday).toBe(false);
+  });
+
   it('records a feed day only once per visit day', () => {
     const store = memoryStore();
     const feed = vi.spyOn(store, 'feed');
