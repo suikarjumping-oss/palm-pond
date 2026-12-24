@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Pond from './Pond';
 import { SITE_TITLE } from './constants';
@@ -21,6 +21,8 @@ function tapWater(water: HTMLElement, clientX: number, clientY: number, pointerI
 describe('Pond', () => {
   beforeEach(() => {
     window.localStorage.clear();
+    // 魚的位置是亂數；固定全部放在池心，點角落才一定是撒飼料、不會剛好點到魚。
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     vi.spyOn(HTMLCanvasElement.prototype, 'getBoundingClientRect').mockReturnValue({
       left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, x: 0, y: 0,
@@ -96,6 +98,44 @@ describe('Pond', () => {
   });
 });
 
+describe('Pond 長時間開著', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, x: 0, y: 0,
+      toJSON: () => ({}),
+    } as DOMRect);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('跨日回到畫面也算來訪，下次重開不會誤判久別重逢', () => {
+    const store = memoryStore();
+    let today = new Date(2026, 10, 21, 12, 0);
+    const now = () => today;
+    render(<Pond store={store} now={now} />);
+    today = new Date(2026, 10, 25, 12, 0);
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(store.recordVisit('2026-11-26')).toBe(1);
+  });
+
+  it('只換螢幕像素密度、版面大小沒變時，畫布跟著重設', () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb));
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+    vi.stubGlobal('devicePixelRatio', 2);
+    render(<Pond store={memoryStore()} now={NOW} />);
+    const canvas = screen.getByLabelText<HTMLCanvasElement>('池面，點一下撒飼料');
+    expect(canvas.width).toBe(200);
+    vi.stubGlobal('devicePixelRatio', 1);
+    act(() => { frames.at(-1)!(16); });
+    expect(canvas.width).toBe(100);
+  });
+});
+
 describe('Pond zoom', () => {
   beforeEach(() => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
@@ -128,6 +168,26 @@ describe('Pond zoom', () => {
     fireEvent.pointerUp(water, { pointerId: 2, pointerType: 'touch', clientX: 80, clientY: 100 });
     expect(feed).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: '縮回全景' })).toBeInTheDocument();
+  });
+
+  it('滾輪捲小抄時不會順便縮放池子', () => {
+    render(<Pond store={memoryStore()} now={NOW} />);
+    fireEvent.click(screen.getByRole('button', { name: SITE_TITLE }));
+    fireEvent.wheel(screen.getByLabelText('池塘近況'), { deltaY: -300, clientX: 50, clientY: 100 });
+    expect(screen.getByRole('button', { name: '放大' })).toBeInTheDocument();
+  });
+
+  it('滑鼠拖到畫面外放開後，移回來不會黏著平移', () => {
+    render(<Pond store={memoryStore()} now={NOW} />);
+    fireEvent.click(screen.getByRole('button', { name: '放大' }));
+    const water = screen.getByLabelText('池面，點一下撒飼料');
+    const layer = document.querySelector<HTMLElement>('.pp-zoom')!;
+    fireEvent.pointerDown(water, { pointerId: 1, pointerType: 'mouse', button: 0, clientX: 50, clientY: 100 });
+    fireEvent.pointerMove(water, { pointerId: 1, pointerType: 'mouse', clientX: 40, clientY: 90 });
+    fireEvent.pointerOut(document.querySelector('main')!, { pointerId: 1, pointerType: 'mouse', relatedTarget: document.body });
+    const left = layer.style.transform;
+    fireEvent.pointerMove(water, { pointerId: 1, pointerType: 'mouse', clientX: 10, clientY: 40 });
+    expect(layer.style.transform).toBe(left);
   });
 
   it('dragging while zoomed pans without scattering food', () => {

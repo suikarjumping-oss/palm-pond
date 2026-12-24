@@ -172,7 +172,7 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
   const pointerSampleRef = useRef<PointerSample | null>(null);
   const lastTossRef = useRef(-Infinity);
   const lastFrameTsRef = useRef<number | null>(null);
-  const sizeRef = useRef({ w: 0, h: 0 });
+  const sizeRef = useRef({ w: 0, h: 0, dpr: 0 });
   const nameKey = useRef(0);
   const fedDayRef = useRef<string | null>(null);
   if (rendererRef.current === null) rendererRef.current = createKoiRenderer();
@@ -251,6 +251,8 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
   useEffect(() => {
     const store = storeRef.current;
     if (!store) return;
+    // 主畫面 App 可能好幾天不重開；換日也算來訪，不然下次冷啟動會誤判久別重逢。
+    store.recordVisit(dateKey);
     const visible = visibleProfiles(store.open(), dateKey);
     profilesRef.current = visible;
     const lake = initLake(visible, Math.random);
@@ -291,9 +293,10 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
       w = rect.width;
       h = rect.height;
     }
-    if (Math.abs(w - sizeRef.current.w) <= 0.5 && Math.abs(h - sizeRef.current.h) <= 0.5) return;
     const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
-    sizeRef.current = { w, h };
+    const size = sizeRef.current;
+    if (dpr === size.dpr && Math.abs(w - size.w) <= 0.5 && Math.abs(h - size.h) <= 0.5) return;
+    sizeRef.current = { w, h, dpr };
     canvas.width = Math.max(1, Math.round(w * dpr));
     canvas.height = Math.max(1, Math.round(h * dpr));
   }, []);
@@ -352,9 +355,10 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
       stepAmbientMotes(ambientRef.current, dt, envRef.current.windiness, reduceMotion);
       ripplesRef.current = ripplesRef.current.filter((ripple) => ts - ripple.at < RIPPLE_MS);
       trailsRef.current = trailsRef.current.filter((trail) => ts - trail.at < TRAIL_LIFETIME_MS);
-      const { w, h } = sizeRef.current;
+      // 把視窗拖到另一個螢幕時版面大小不變、只有像素密度變，ResizeObserver 不會通知。
+      if (Math.min(window.devicePixelRatio || 1, MAX_DPR) !== sizeRef.current.dpr) resize();
+      const { w, h, dpr } = sizeRef.current;
       if (ctx && stateRef.current && rendererRef.current && w > 0 && h > 0) {
-        const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         rendererRef.current(
           ctx,
@@ -670,7 +674,13 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
     if (touchesRef.current.size === 0) gestureRef.current = false;
   };
 
+  // 滑鼠拖出畫面就結束平移；在外面放開時收不到 pointerup。觸控有隱含 capture，不受影響。
+  const onShellPointerLeave = (event: ReactPointerEvent<HTMLElement>) => {
+    if (event.pointerType === 'mouse') panRef.current = null;
+  };
+
   const onWheel = (event: ReactWheelEvent<HTMLElement>) => {
+    if ((event.target as Element).closest('.pp-status')) return; // 在捲小抄，不是在縮放池子
     const point = shellPoint(event.clientX, event.clientY);
     if (point.w <= 0) return;
     const s = viewRef.current.s * Math.exp(-event.deltaY * ZOOM_WHEEL_STEP);
@@ -699,7 +709,7 @@ export default function Pond({ store: givenStore, now = defaultNow }: Props) {
   return (
     <main ref={shellRef} className={`pp-shell${zoomed ? ' is-zoomed' : ''}`}
       onPointerDownCapture={onShellPointerDown} onPointerMoveCapture={onShellPointerMove}
-      onPointerUpCapture={onShellPointerEnd} onPointerCancelCapture={onShellPointerEnd} onWheel={onWheel}>
+      onPointerUpCapture={onShellPointerEnd} onPointerCancelCapture={onShellPointerEnd} onPointerLeave={onShellPointerLeave} onWheel={onWheel}>
       <div ref={zoomLayerRef} className="pp-zoom">
         <div className="pp-scene">
           <img ref={bgImgRef} className="pp-bg" src={SEASON_BACKGROUNDS[season]} alt="" draggable={false} />
