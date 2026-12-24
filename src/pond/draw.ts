@@ -586,7 +586,8 @@ function drawReflections(
     const cx = spot.x * w + sway;
     const cy = spot.y * h;
     const rx = Math.max(2, w * 0.008);
-    const ry = Math.max(10, h * 0.045);
+    // 靠近水面上緣的燈影收短，讓光自己淡完；不然會被畫布邊界切平。
+    const ry = Math.min(Math.max(10, h * 0.045), Math.max(4, cy / 2));
     ctx.globalAlpha = 0.6 * dark;
     if (cached.sprite) {
       ctx.drawImage(cached.sprite, cx - rx * 2, cy - ry * 2, rx * 4, ry * 4);
