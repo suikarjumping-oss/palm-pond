@@ -52,7 +52,7 @@ export default function PondStatus({
       setBackupInput('');
       setBackupMsg('已還原池塘紀錄');
     } else {
-      setBackupMsg('紀錄格式不正確，請確認是否完整複製');
+      setBackupMsg('沒有還原成功，請確認紀錄複製完整、裝置還有空間');
     }
   };
 

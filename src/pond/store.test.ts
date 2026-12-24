@@ -47,6 +47,15 @@ describe('pond store', () => {
     expect(store.feed('2026-11-10', always)).not.toBeNull();
   });
 
+  it('does not report a restore that could not be written', () => {
+    const code = createPondStore(memory()).exportCode();
+    const full: KeyValue = {
+      getItem: () => null,
+      setItem: () => { throw new DOMException('full', 'QuotaExceededError'); },
+    };
+    expect(createPondStore(full).importCode(code)).toBe(false);
+  });
+
   it('supports renaming fish and plain-text backup export/import', () => {
     const storeA = createPondStore(memory());
     expect(storeA.renameFish('koi-1', '阿福')).toBe(true);

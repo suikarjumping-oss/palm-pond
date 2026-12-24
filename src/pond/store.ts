@@ -221,17 +221,18 @@ export interface PondStore {
   consumeNewlyGrown(): string[];
   /** 匯出純文字換機備份碼（不需帳號、不連網）。 */
   exportCode(): string;
-  /** 匯入換機備份碼，格式正確才覆蓋存檔。 */
+  /** 匯入換機備份碼，格式正確才覆蓋存檔；有寫進去才回 true。 */
   importCode(code: string): boolean;
 }
 
 export function createPondStore(storage: KeyValue = browserStorage()): PondStore {
   const load = (): PondSave => parseSave(storage.getItem(STORAGE_KEY)) ?? freshSave();
-  const save = (data: PondSave) => {
+  const save = (data: PondSave): boolean => {
     try {
       storage.setItem(STORAGE_KEY, JSON.stringify(data));
+      return true;
     } catch {
-      /* 存不了就只活在這次 */
+      return false; // 存不了就只活在這次
     }
   };
   return {
@@ -313,8 +314,7 @@ export function createPondStore(storage: KeyValue = browserStorage()): PondStore
           : trimmed;
         const parsed = parseSave(raw);
         if (!parsed) return false;
-        save(parsed);
-        return true;
+        return save(parsed); // 沒真的寫進去就不能說已還原
       } catch {
         return false;
       }

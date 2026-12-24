@@ -89,7 +89,7 @@ describe('Pond', () => {
 
     fireEvent.change(box, { target: { value: 'not a code' } });
     fireEvent.click(screen.getByRole('button', { name: '匯入還原' }));
-    expect(screen.getByText('紀錄格式不正確，請確認是否完整複製')).toBeInTheDocument();
+    expect(screen.getByText('沒有還原成功，請確認紀錄複製完整、裝置還有空間')).toBeInTheDocument();
 
     fireEvent.change(box, { target: { value: code } });
     fireEvent.click(screen.getByRole('button', { name: '匯入還原' }));
