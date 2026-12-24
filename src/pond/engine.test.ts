@@ -58,16 +58,19 @@ describe('koiLake engine', () => {
   it('魚永遠在湖內（10 分鐘模擬，含撒飼料）', () => {
     const rng = mulberry32(1);
     let s = initLake(KOI_PROFILES, rng);
+    // 只記極值、最後斷言一次：逐步呼叫 expect 近 20 萬次，CPU 忙時會超時。NaN 會傳進極值，一樣抓得到。
+    let lo = Infinity;
+    let hi = -Infinity;
     for (let i = 0; i < 6000; i++) {
       if (i % 200 === 0) s = scatter(s, rng(), rng(), rng);
       s = step(s, KOI_PROFILES, 100, rng);
       for (const f of s.fish) {
-        expect(f.x).toBeGreaterThanOrEqual(0);
-        expect(f.x).toBeLessThanOrEqual(1);
-        expect(f.y).toBeGreaterThanOrEqual(0);
-        expect(f.y).toBeLessThanOrEqual(1);
+        lo = Math.min(lo, f.x, f.y);
+        hi = Math.max(hi, f.x, f.y);
       }
     }
+    expect(lo).toBeGreaterThanOrEqual(0);
+    expect(hi).toBeLessThanOrEqual(1);
   }, 20_000); // 6000 步模擬，整套平行跑時 CPU 被搶會超過預設 5 秒
 
   it('單步轉向不超過上限', () => {
