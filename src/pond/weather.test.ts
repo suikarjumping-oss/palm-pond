@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WEATHER_TABLE } from './constants';
 import { darkness, seasonOf } from './sky';
 import { weatherAt } from './weather';
@@ -43,6 +43,19 @@ describe('sky', () => {
     expect(darkness(new Date(2026, 10, 1, 2))).toBe(1);
     expect(darkness(new Date(2026, 10, 1, 12))).toBe(0);
     expect(darkness(new Date(2026, 10, 1, 18))).toBeCloseTo(0.5);
+  });
+
+  describe('日光節約時間切換日', () => {
+    afterEach(() => vi.unstubAllEnvs());
+
+    it.each([
+      ['春天撥快', 2, 8],
+      ['秋天撥慢', 10, 1],
+    ])('%s：日出日落仍照當地時鐘 6 點、18 點', (_label, month, day) => {
+      vi.stubEnv('TZ', 'America/Los_Angeles');
+      expect(darkness(new Date(2026, month, day, 6))).toBeCloseTo(0.5);
+      expect(darkness(new Date(2026, month, day, 18))).toBeCloseTo(0.5);
+    });
   });
 
   it('follows the local month', () => {

@@ -4,10 +4,11 @@ export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 
 /** 0 = 白天、1 = 深夜；日出日落前後 TWILIGHT_MS 漸變。用當地時間。 */
 export function darkness(now: Date): number {
-  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const t = now.getTime();
-  const sunriseAt = midnight + SUNRISE_HOUR * 3_600_000;
-  const sunsetAt = midnight + SUNSET_HOUR * 3_600_000;
+  // 用當地時鐘的整點，不用「午夜 + N 小時」：日光節約切換日那天會差一小時。
+  const clockTime = (hour: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour).getTime();
+  const sunriseAt = clockTime(SUNRISE_HOUR);
+  const sunsetAt = clockTime(SUNSET_HOUR);
   if (t < sunriseAt - TWILIGHT_MS) return 1;
   if (t < sunriseAt + TWILIGHT_MS) return (sunriseAt + TWILIGHT_MS - t) / (2 * TWILIGHT_MS);
   if (t < sunsetAt - TWILIGHT_MS) return 0;
