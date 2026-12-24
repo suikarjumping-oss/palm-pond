@@ -29,5 +29,5 @@
 
 ## 維護與檢查
 
-- 驗證指令：`npx tsc -b`、`npm run lint`、`npm test`、`npm run build`。
+- 驗證指令：`npm run verify`。
 - 數值與設定集中於 `src/pond/constants.ts`；玩法在 `src/pond/engine.ts`、繪製在 `src/pond/draw.ts`、存檔在 `src/pond/store.ts`。

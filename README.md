@@ -13,7 +13,7 @@ npm ci
 npm run dev
 ```
 
-檢查：`npx tsc -b`、`npm run lint`、`npm test`、`npm run build`。
+檢查：`npm run verify`（型別、lint、測試、建置、真瀏覽器、audit 一次跑完）。
 
 ## 改東西
 
